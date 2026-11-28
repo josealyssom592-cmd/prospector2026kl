@@ -88,7 +88,7 @@ export const searchTomTomBusinesses = createServerFn({ method: "POST" }).inputVa
       if (response.status === 429) return { ok: false, code: "rate-limit", message: "Limite de consultas do TomTom atingido. Aguarde e tente novamente.", detail };
       return { ok: false, code: "rede", message: response.status >= 500 ? "O TomTom está indisponível no momento. Tente novamente." : "O TomTom não concluiu a consulta.", detail };
     }
-    const payload = await response.json() as { results?: TomTomItem[]; totalResults?: number; numResults?: number; offset?: number };
+    const payload = await response.json() as { results?: TomTomItem[]; summary?: { totalResults?: number; numResults?: number; offset?: number } };
     const query = [data.term || data.category, data.city, data.state].filter(Boolean).join(" ");
     const businesses: Business[] = (payload.results ?? []).flatMap((item): Business[] => {
       const p = item.position, poi = item.poi, address = item.address;
@@ -97,9 +97,12 @@ export const searchTomTomBusinesses = createServerFn({ method: "POST" }).inputVa
       const { score, factors } = scoreBusiness(base);
       return [{ ...base, score, scoreFactors: factors }];
     });
-    const offset = payload.offset ?? Number(data.pageToken ?? 0);
-    const pageCount = payload.numResults ?? payload.results?.length ?? 0;
-    const totalResults = payload.totalResults ?? offset + pageCount;
+    // Search API v2 retorna a paginação dentro de summary; usar o valor efetivo
+    // do servidor evita saltos ou repetição quando há páginas parcialmente cheias.
+    const summary = payload.summary;
+    const offset = summary?.offset ?? Number(data.pageToken ?? 0);
+    const pageCount = summary?.numResults ?? payload.results?.length ?? 0;
+    const totalResults = summary?.totalResults ?? offset + pageCount;
     const nextOffset = offset + pageCount;
     const hasMore = pageCount > 0 && nextOffset < totalResults;
     return { ok: true, outcome: { businesses, total: totalResults, truncated: hasMore, cached: false, areaLabel: [data.city, data.state, data.country].filter(Boolean).join(" · "), nextPageToken: hasMore ? String(nextOffset) : null, coverage: { queries: 1, requests: 1, rawResults: pageCount, duplicatesRemoved: 0, areasSearched: [query], pendingAreas: 0, hasMoreAreas: false, notes: ["Resultados de pontos de interesse fornecidos pelo TomTom."] } } };
