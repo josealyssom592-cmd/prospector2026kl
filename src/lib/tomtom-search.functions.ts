@@ -34,6 +34,24 @@ export function buildTomTomSearchUrl(data: z.infer<typeof inputSchema>, key: str
   return `${TOMTOM_POI_SEARCH_ENDPOINT}/${encodeURIComponent(query)}.json?${params}`;
 }
 
+/** Resolve a área pesquisada no servidor para ancorar a busca de POIs no local correto. */
+async function geocodeTomTomLocation(data: z.infer<typeof inputSchema>, key: string) {
+  const location = [data.city, data.state, data.country].filter(Boolean).join(", ");
+  if (!location) return null;
+  const params = new URLSearchParams({ key, limit: "1", language: "en-US" });
+  if (data.country) params.set("countrySet", data.country.toUpperCase());
+  try {
+    const response = await fetch(`https://api.tomtom.com/search/2/geocode/${encodeURIComponent(location)}.json?${params}`, { signal: AbortSignal.timeout(10000) });
+    if (!response.ok) return null;
+    const payload = await response.json() as { results?: Array<{ position?: { lat?: number; lon?: number } }> };
+    const position = payload.results?.[0]?.position;
+    return typeof position?.lat === "number" && typeof position.lon === "number" ? position : null;
+  } catch {
+    // A consulta de POIs ainda pode localizar o texto diretamente; não bloqueie a busca.
+    return null;
+  }
+}
+
 export const getTomTomPlaceDetails = createServerFn({ method: "POST" }).inputValidator((data: unknown) => z.object({ placeId: z.string().trim().min(1).max(300) }).parse(data)).handler(async ({ data }) => {
   const key = process.env["TOMTOM_API_KEY"]?.trim();
   if (!key) return { ok: false as const, code: "config" as const, message: "A busca global ainda não está configurada." };
@@ -54,7 +72,13 @@ export const searchTomTomBusinesses = createServerFn({ method: "POST" }).inputVa
   const key = process.env["TOMTOM_API_KEY"]?.trim();
   if (!key) return { ok: false, code: "config", message: "A busca global ainda não está configurada.", detail: "TOMTOM_API_KEY ausente no ambiente do servidor." };
   try {
-    const response = await fetch(buildTomTomSearchUrl(data, key), { signal: AbortSignal.timeout(20000) });
+    const searchUrl = new URL(buildTomTomSearchUrl(data, key));
+    const position = await geocodeTomTomLocation(data, key);
+    if (position) {
+      searchUrl.searchParams.set("lat", String(position.lat));
+      searchUrl.searchParams.set("lon", String(position.lon));
+    }
+    const response = await fetch(searchUrl, { signal: AbortSignal.timeout(20000) });
     if (!response.ok) {
       const detail = tomTomErrorDetail(response.status, await response.text());
       logTomTomFailure("search", response.status, detail);
