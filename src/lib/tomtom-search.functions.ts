@@ -1,0 +1,36 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { scoreBusiness } from "@/features/prospector/scoring";
+import { classifyWebsite } from "@/features/prospector/website";
+import type { Business, SearchOutcome } from "@/types";
+
+const inputSchema = z.object({ country: z.string().trim().length(2).optional(), category: z.string().trim().min(1).max(100), city: z.string().trim().max(120).optional(), state: z.string().trim().max(120).optional(), term: z.string().trim().max(120).optional(), limit: z.number().int().min(5).max(100).optional() });
+type Result = { ok: true; outcome: SearchOutcome } | { ok: false; code: "config" | "rate-limit" | "timeout" | "rede" | "vazio"; message: string; detail?: string };
+type TomTomItem = { id?: string; poi?: { name?: string; phone?: string; url?: string; categories?: string[] }; address?: { freeformAddress?: string; streetName?: string; streetNumber?: string; municipality?: string; countryCode?: string; country?: string; postalCode?: string; municipalitySubdivision?: string; countrySubdivision?: string }; position?: { lat?: number; lon?: number }; score?: number };
+
+export const searchTomTomBusinesses = createServerFn({ method: "POST" }).inputValidator((data: unknown) => inputSchema.parse(data)).handler(async ({ data }): Promise<Result> => {
+  const key = process.env["TOMTOM_API_KEY"];
+  if (!key) return { ok: false, code: "config", message: "A busca global ainda não está configurada.", detail: "TOMTOM_API_KEY ausente no ambiente do servidor." };
+  const query = [data.term || data.category, data.city, data.state].filter(Boolean).join(" ");
+  const params = new URLSearchParams({ key, limit: String(data.limit ?? 20), language: "en-US", idxSet: "POI" });
+  if (data.country) params.set("countrySet", data.country.toUpperCase());
+  try {
+    const response = await fetch(`https://api.tomtom.com/search/2/poiSearch/${encodeURIComponent(query)}.json?${params}`, { signal: AbortSignal.timeout(20000) });
+    if (response.status === 429) return { ok: false, code: "rate-limit", message: "Limite de consultas do provedor atingido. Aguarde e tente novamente." };
+    if (!response.ok) return { ok: false, code: "rede", message: "O provedor de busca não concluiu a consulta.", detail: `HTTP ${response.status}: ${(await response.text()).slice(0, 300)}` };
+    const payload = await response.json() as { results?: TomTomItem[] };
+    const businesses: Business[] = (payload.results ?? []).flatMap((item): Business[] => {
+      const p = item.position, poi = item.poi, address = item.address;
+      if (!item.id || !poi?.name || !p || typeof p.lat !== "number" || typeof p.lon !== "number") return [];
+      const base = { id: item.id, externalId: item.id, placeId: item.id, source: "TomTom", sourceUrl: null, mapsUrl: null, name: poi.name, category: poi.categories?.[0] ?? data.category, street: address?.streetName ?? null, houseNumber: address?.streetNumber ?? null, neighborhood: address?.municipalitySubdivision ?? null, city: address?.municipality ?? null, state: address?.countrySubdivision ?? null, postalCode: address?.postalCode ?? null, address: address?.freeformAddress ?? null, phone: poi.phone ?? null, website: classifyWebsite(poi.url).website, socialUrl: classifyWebsite(poi.url).socialUrl, instagram: classifyWebsite(poi.url).instagram, country: (address?.countryCode?.toUpperCase() ?? data.country ?? "BR") as Business["country"], email: null, openingHours: null, latitude: p.lat, longitude: p.lon, rating: null, reviews: null, photoRefs: [], photoAttributions: [] };
+      const { score, factors } = scoreBusiness(base);
+      return [{ ...base, score, scoreFactors: factors }];
+    });
+    if (!businesses.length) return { ok: false, code: "vazio", message: "Nenhum estabelecimento encontrado para essa busca." };
+    return { ok: true, outcome: { businesses, total: businesses.length, truncated: false, cached: false, areaLabel: [data.city, data.state, data.country].filter(Boolean).join(" · "), nextPageToken: null, coverage: { queries: 1, requests: 1, rawResults: payload.results?.length ?? 0, duplicatesRemoved: 0, areasSearched: [query], pendingAreas: 0, hasMoreAreas: false, notes: ["Resultados de pontos de interesse fornecidos pelo TomTom."] } } };
+  } catch (error) {
+    const e = error as Error;
+    if (e.name === "TimeoutError" || e.name === "AbortError") return { ok: false, code: "timeout", message: "A consulta ao TomTom demorou mais que o esperado." };
+    return { ok: false, code: "rede", message: "Não foi possível consultar o TomTom.", detail: e.message };
+  }
+});
