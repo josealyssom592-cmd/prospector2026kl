@@ -1,6 +1,6 @@
 import { fetchPlaceDetails, fetchPlacePhotos, searchBusinesses, type PlaceDetailsResult, type SearchResult } from "@/lib/business-search.functions";
 import type { USSearchResult } from "@/lib/business-search-us.functions";
-import { searchTomTomBusinesses } from "@/lib/tomtom-search.functions";
+import { getTomTomPlaceDetails, searchTomTomBusinesses } from "@/lib/tomtom-search.functions";
 import type { Business, SearchCriteria, SearchOutcome } from "@/types";
 async function internationalSearch(criteria: SearchCriteria): Promise<USSearchResult> {
   try {
@@ -23,7 +23,9 @@ export const GooglePlacesBusinessSearchRepository: BusinessSearchRepository = {
     : searchBusinesses({ data: { category: criteria.category, city: criteria.city, state: criteria.state, ...(criteria.locations?.length ? { locations: criteria.locations } : {}), ...(criteria.term ? { term: criteria.term } : {}), ...(criteria.limit !== undefined ? { limit: criteria.limit } : {}), ...(criteria.pageToken ? { pageToken: criteria.pageToken } : {}), ...(criteria.discoveryOffset !== undefined ? { discoveryOffset: criteria.discoveryOffset } : {}) } }),
 };
 
-export const GooglePlacesDetailsRepository: PlaceDetailsRepository = { sourceName: "Google Maps", detailsFor: (business) => fetchPlaceDetails({ data: { placeId: business.placeId, country: business.country ?? "BR" } }) };
+export const GooglePlacesDetailsRepository: PlaceDetailsRepository = { sourceName: "Google Maps / TomTom", detailsFor: (business) => business.source === "TomTom"
+  ? getTomTomPlaceDetails({ data: { placeId: business.placeId } }) as Promise<PlaceDetailsResult>
+  : fetchPlaceDetails({ data: { placeId: business.placeId, country: business.country ?? "BR" } }) };
 
 export const GooglePlacesPhotoProvider: PhotoProvider = {
   sourceName: "Google Maps",

@@ -8,6 +8,18 @@ const inputSchema = z.object({ country: z.string().trim().length(2).optional(), 
 type Result = { ok: true; outcome: SearchOutcome } | { ok: false; code: "config" | "rate-limit" | "timeout" | "rede" | "vazio"; message: string; detail?: string };
 type TomTomItem = { id?: string; poi?: { name?: string; phone?: string; url?: string; categories?: string[] }; address?: { freeformAddress?: string; streetName?: string; streetNumber?: string; municipality?: string; countryCode?: string; country?: string; postalCode?: string; municipalitySubdivision?: string; countrySubdivision?: string }; position?: { lat?: number; lon?: number }; score?: number };
 
+export const getTomTomPlaceDetails = createServerFn({ method: "POST" }).inputValidator((data: unknown) => z.object({ placeId: z.string().trim().min(1).max(300) }).parse(data)).handler(async ({ data }) => {
+  const key = process.env["TOMTOM_API_KEY"];
+  if (!key) return { ok: false as const, code: "config" as const, message: "A busca global ainda não está configurada." };
+  try {
+    const response = await fetch(`https://api.tomtom.com/search/2/poiDetails/${encodeURIComponent(data.placeId)}.json?key=${encodeURIComponent(key)}&language=en-US`, { signal: AbortSignal.timeout(20000) });
+    if (!response.ok) return { ok: false as const, code: "rede" as const, message: "Não foi possível consultar os detalhes no TomTom.", detail: `HTTP ${response.status}` };
+    const item = await response.json() as { poi?: { name?: string; phone?: string; url?: string; categories?: string[] }; address?: { freeformAddress?: string }; dataSources?: { geometry?: { id?: string } } };
+    const website = classifyWebsite(item.poi?.url);
+    return { ok: true as const, details: { openingHours: null, phone: item.poi?.phone ?? null, website: website.website, category: item.poi?.categories?.[0] ?? null, address: item.address?.freeformAddress ?? null, mapsUrl: null, rating: null, reviews: null, description: null, publicReviews: [], photoRefs: [], photoAttributions: [] } };
+  } catch (error) { return { ok: false as const, code: "rede" as const, message: "Não foi possível consultar os detalhes no TomTom.", detail: error instanceof Error ? error.message : String(error) }; }
+});
+
 export const searchTomTomBusinesses = createServerFn({ method: "POST" }).inputValidator((data: unknown) => inputSchema.parse(data)).handler(async ({ data }): Promise<Result> => {
   const key = process.env["TOMTOM_API_KEY"];
   if (!key) return { ok: false, code: "config", message: "A busca global ainda não está configurada.", detail: "TOMTOM_API_KEY ausente no ambiente do servidor." };

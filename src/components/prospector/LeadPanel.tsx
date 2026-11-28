@@ -34,7 +34,7 @@ type PlaceDetails = {
   photoAttributions: string[];
 };
 
-/** Galeria de fotos do Google (URLs temporárias, nada é armazenado). */
+/** Galeria de fotos do provedor (URLs temporárias, nada é armazenado). */
 function PlaceGallery({ business }: { business: Business }) {
   const [photos, setPhotos] = useState<{ url: string; alt: string }[]>([]);
   const photoRefs = Array.isArray(business.photoRefs) ? business.photoRefs : [];
@@ -58,7 +58,7 @@ function PlaceGallery({ business }: { business: Business }) {
   if (photoRefs.length === 0) {
     return <p className="text-xs text-muted-foreground">Fotos: não informado</p>;
   }
-  if (photos.length === 0) return <p className="text-xs text-muted-foreground">Carregando fotos do Google…</p>;
+  if (photos.length === 0) return <p className="text-xs text-muted-foreground">Carregando fotos…</p>;
 
   return (
     <section className="space-y-1.5">
@@ -74,7 +74,7 @@ function PlaceGallery({ business }: { business: Business }) {
         ))}
       </div>
       <p className="text-[11px] text-muted-foreground">
-        Fotos © Google Maps
+        Fotos © {business.source === "TomTom" ? "TomTom" : "Google Maps"}
         {photoAttributions.length > 0 ? ` · ${photoAttributions.join(", ")}` : ""}
       </p>
     </section>
