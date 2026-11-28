@@ -25,7 +25,7 @@ export type PublicReview = {
   text: string;
 };
 export type ContactType = "whatsapp" | "ligacao" | "instagram" | "outro";
-export type ProspectCountry = "BR" | "US" | "PT" | "ES" | "FR" | "IT";
+export type ProspectCountry = "BR" | "US" | "PT" | "ES" | "FR" | "IT" | "GB" | "CA" | "JP";
 
 export type Business = {
   id: string;
