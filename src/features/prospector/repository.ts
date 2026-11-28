@@ -16,6 +16,7 @@ async function tomTomSearch(criteria: SearchCriteria): Promise<SearchResult> {
       state: criteria.state,
       term: criteria.term,
       ...(criteria.limit !== undefined ? { limit: criteria.limit } : {}),
+      ...(criteria.pageToken ? { pageToken: criteria.pageToken } : {}),
     } });
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);

@@ -575,9 +575,11 @@ function Prospeccao() {
       ) : null}
 
       {search.status === "success" ? (
-        results.length === 0 ? (
+        results.length === 0 && loadingMore ? (
+          <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden />Continuando a busca…</p>
+        ) : results.length === 0 ? (
           <EmptyState
-            title={search.outcome?.total === 0 ? "Nenhuma empresa encontrada neste lote" : "Não encontramos empresas com esses filtros"}
+            title={search.outcome?.total === 0 ? "Nenhuma empresa encontrada" : "Não encontramos empresas com esses filtros"}
             description={
               search.outcome?.total === 0
                 ? "Nenhuma empresa correspondente foi encontrada nas áreas já consultadas. A busca não representa o estado inteiro enquanto houver áreas pendentes."

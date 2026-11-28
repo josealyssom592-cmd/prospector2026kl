@@ -330,8 +330,12 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
       };
     });
 
-    // Busca substitutas na próxima página da fonte para repor as ocultadas (até 3 páginas extras).
-    if (hidden > 0 && outcome.nextPageToken && fill < 3) {
+    // Continue automaticamente por páginas vazias ou preenchidas somente por leads salvos.
+    // O token avança pelo total informado pela fonte, evitando repetir a mesma página.
+    if (fresh.length === 0 && outcome.nextPageToken) {
+      await runSearchRef.current({ ...criteria, pageToken: outcome.nextPageToken }, true, fill + 1);
+    } else if (hidden > 0 && outcome.nextPageToken && fill < 3) {
+      // Reposição adicional limitada para não esconder oportunidades atrás de leads já salvos.
       await runSearchRef.current({ ...criteria, pageToken: outcome.nextPageToken }, true, fill + 1);
     }
     if (append) return;

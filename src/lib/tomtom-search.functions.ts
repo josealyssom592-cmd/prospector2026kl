@@ -102,7 +102,6 @@ export const searchTomTomBusinesses = createServerFn({ method: "POST" }).inputVa
     const totalResults = payload.totalResults ?? offset + pageCount;
     const nextOffset = offset + pageCount;
     const hasMore = pageCount > 0 && nextOffset < totalResults;
-    if (!businesses.length && !hasMore) return { ok: false, code: "vazio", message: "Nenhum estabelecimento encontrado para essa busca." };
     return { ok: true, outcome: { businesses, total: totalResults, truncated: hasMore, cached: false, areaLabel: [data.city, data.state, data.country].filter(Boolean).join(" · "), nextPageToken: hasMore ? String(nextOffset) : null, coverage: { queries: 1, requests: 1, rawResults: pageCount, duplicatesRemoved: 0, areasSearched: [query], pendingAreas: 0, hasMoreAreas: false, notes: ["Resultados de pontos de interesse fornecidos pelo TomTom."] } } };
   } catch (error) {
     const e = error as Error;
