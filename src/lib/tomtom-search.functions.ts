@@ -36,6 +36,7 @@ export const searchTomTomBusinesses = createServerFn({ method: "POST" }).inputVa
     if (response.status === 401 || response.status === 403) return { ok: false, code: "config", message: "A autenticação do provedor de busca falhou.", detail: `HTTP ${response.status}` };
     if (!response.ok) return { ok: false, code: "rede", message: "O provedor de busca não concluiu a consulta.", detail: `HTTP ${response.status}: ${(await response.text()).slice(0, 300)}` };
     const payload = await response.json() as { results?: TomTomItem[] };
+    const query = [data.term || data.category, data.city, data.state].filter(Boolean).join(" ");
     const businesses: Business[] = (payload.results ?? []).flatMap((item): Business[] => {
       const p = item.position, poi = item.poi, address = item.address;
       if (!item.id || !poi?.name || !p || typeof p.lat !== "number" || typeof p.lon !== "number") return [];
