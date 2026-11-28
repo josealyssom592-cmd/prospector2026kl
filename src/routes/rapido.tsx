@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, BookmarkCheck, BookmarkPlus, Copy, MessageCircle, Monitor, Phone } from "lucide-react";
+import { ArrowRight, BookmarkCheck, BookmarkPlus, Copy, Loader2, MessageCircle, Monitor, Phone } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -34,7 +34,7 @@ export const Route = createFileRoute("/rapido")({
 });
 
 function QuickProspecting() {
-  const { search, saveLead, isSaved, openLead } = useProspector();
+  const { search, saveLead, isSaved, openLead, loadMore, loadingMore } = useProspector();
   const [index, setIndex] = useState(0);
   const [msgFor, setMsgFor] = useState<Business | null>(null);
   const [siteFor, setSiteFor] = useState<Business | null>(null);
@@ -158,11 +158,15 @@ function QuickProspecting() {
 
         <Button
           className="h-14 w-full text-base"
-          disabled={index >= queue.length - 1}
-          onClick={() => setIndex((i) => Math.min(i + 1, queue.length - 1))}
+          disabled={index >= queue.length - 1 && (!search.outcome?.nextPageToken || loadingMore)}
+          onClick={() => {
+            if (index < queue.length - 1) setIndex((i) => Math.min(i + 1, queue.length - 1));
+            else if (search.outcome?.nextPageToken && !loadingMore) void loadMore();
+          }}
         >
-          Próximo lead
-          <ArrowRight className="size-5" aria-hidden />
+          {loadingMore ? <Loader2 className="size-5 animate-spin" aria-hidden /> : null}
+          {index >= queue.length - 1 && search.outcome?.nextPageToken ? (loadingMore ? "Buscando mais leads…" : "Buscar mais leads") : index >= queue.length - 1 ? "Fim dos resultados disponíveis" : "Próximo lead"}
+          {index < queue.length - 1 ? <ArrowRight className="size-5" aria-hidden /> : null}
         </Button>
       </Card>
 

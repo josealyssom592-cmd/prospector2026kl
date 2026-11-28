@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { CheckSquare, Loader2, Mail, Map as MapIcon, Search, SlidersHorizontal, Zap } from "lucide-react";
 import { toast } from "sonner";
@@ -262,6 +262,7 @@ function Prospeccao() {
   const [searchingCategories, setSearchingCategories] = useState(false);
   const [categoryProgress, setCategoryProgress] = useState("");
   const busy = searchingCategories || search.status === "loading" || loadingMore;
+  const loadSentinelRef = useRef<HTMLDivElement | null>(null);
   const [city, setCity] = useState("");
   const [locationsText, setLocationsText] = useState("");
   const [subdivisions, setSubdivisions] = useState<string[]>([]);
@@ -283,6 +284,16 @@ function Prospeccao() {
       window.localStorage.setItem(MAP_PREF_KEY, v ? "0" : "1");
       return !v;
     });
+
+  useEffect(() => {
+    const sentinel = loadSentinelRef.current;
+    if (!sentinel || search.status !== "success" || !search.outcome?.nextPageToken || loadingMore) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry?.isIntersecting) void loadMore();
+    }, { rootMargin: "500px 0px" });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [loadMore, loadingMore, search.status, search.outcome?.nextPageToken]);
 
   // Trocar o país troca também as listas de cidades/estados e a categoria padrão.
   const setCountry = (next: Country) => {
@@ -677,7 +688,9 @@ function Prospeccao() {
               ))}
             </div>
 
-            <div className="flex flex-wrap justify-center gap-2">
+            <div ref={loadSentinelRef} className="min-h-8 flex flex-wrap justify-center gap-2" aria-live="polite">
+              {loadingMore ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden />Carregando mais resultados…</p> : null}
+              {!search.outcome?.nextPageToken && !loadingMore ? <p className="text-sm text-muted-foreground">Todos os resultados disponíveis foram carregados.</p> : null}
               {results.length > limit ? (
                 <Button variant="outline" className="h-12 w-full sm:w-auto" onClick={() => setLimit((n) => n + 50)}>
                   Mostrar mais ({results.length - limit} restantes)
