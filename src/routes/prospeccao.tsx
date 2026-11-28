@@ -661,8 +661,9 @@ function Prospeccao() {
                 <div className="mt-4 border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground">
                   <p>
                     {search.outcome.coverage.queries} consultas · {search.outcome.coverage.requests} páginas ·{" "}
-                    {search.outcome.coverage.rawResults} encontrados · {search.outcome.coverage.duplicatesRemoved} duplicados ·{" "}
-                    {search.results.length} únicas · {search.results.filter((b) => !b.website).length} sem site informado ·{" "}
+                    {search.outcome.coverage.rawResults} recebidos do TomTom · {search.outcome.coverage.duplicatesRemoved} duplicados na busca ·{" "}
+                    {search.outcome.coverage.savedLeadsRemoved ?? 0} já salvos · {search.outcome.coverage.newBusinessesAdded ?? 0} novos nesta etapa · {search.results.length} únicas ·{" "}
+                    {search.results.filter((b) => !b.website).length} sem site informado ·{" "}
                     {search.results.filter((b) => !!b.website).length} com site · {results.length} exibidas
                   </p>
                   {search.outcome.coverage.areasSearched?.length ? (

@@ -34,6 +34,15 @@ export function buildTomTomSearchUrl(data: z.infer<typeof inputSchema>, key: str
   return `${TOMTOM_POI_SEARCH_ENDPOINT}/${encodeURIComponent(query)}.json?${params}`;
 }
 
+/** Calcula a próxima página somente a partir dos metadados oficiais da Search API v2. */
+export function getTomTomPageProgress(summary: { totalResults?: number; numResults?: number; offset?: number } | undefined, requestedOffset: number, receivedCount: number) {
+  const offset = summary?.offset ?? requestedOffset;
+  const numResults = summary?.numResults ?? receivedCount;
+  const totalResults = summary?.totalResults ?? offset + numResults;
+  const nextOffset = offset + numResults;
+  return { offset, numResults, totalResults, nextOffset, hasMore: numResults > 0 && nextOffset < totalResults };
+}
+
 /** Resolve a área pesquisada no servidor para ancorar a busca de POIs no local correto. */
 async function geocodeTomTomLocation(data: z.infer<typeof inputSchema>, key: string) {
   const location = [data.city, data.state, data.country].filter(Boolean).join(", ");
@@ -100,11 +109,8 @@ export const searchTomTomBusinesses = createServerFn({ method: "POST" }).inputVa
     // Search API v2 retorna a paginação dentro de summary; usar o valor efetivo
     // do servidor evita saltos ou repetição quando há páginas parcialmente cheias.
     const summary = payload.summary;
-    const offset = summary?.offset ?? Number(data.pageToken ?? 0);
-    const pageCount = summary?.numResults ?? payload.results?.length ?? 0;
-    const totalResults = summary?.totalResults ?? offset + pageCount;
-    const nextOffset = offset + pageCount;
-    const hasMore = pageCount > 0 && nextOffset < totalResults;
+    const page = getTomTomPageProgress(summary, Number(data.pageToken ?? 0), payload.results?.length ?? 0);
+    const { offset, numResults: pageCount, totalResults, nextOffset, hasMore } = page;
     return { ok: true, outcome: { businesses, total: totalResults, truncated: hasMore, cached: false, areaLabel: [data.city, data.state, data.country].filter(Boolean).join(" · "), nextPageToken: hasMore ? String(nextOffset) : null, coverage: { queries: 1, requests: 1, rawResults: pageCount, duplicatesRemoved: 0, areasSearched: [query], pendingAreas: 0, hasMoreAreas: false, notes: ["Resultados de pontos de interesse fornecidos pelo TomTom."] } } };
   } catch (error) {
     const e = error as Error;

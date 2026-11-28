@@ -290,9 +290,19 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
     const normalizeIdentity = (value: string | null | undefined) => (value ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
     const savedKeys = new Set(savedLeads.flatMap((lead) => [lead.placeId || lead.externalId ? `id:${lead.placeId || lead.externalId}` : "", lead.phone ? `phone:${normalizeIdentity(lead.phone)}` : "", lead.website ? `site:${normalizeIdentity(lead.website)}` : "", lead.name && lead.address ? `name-address:${normalizeIdentity(lead.name)}|${normalizeIdentity(lead.address)}` : ""].filter(Boolean)));
     const seenKeys = new Set<string>();
+    let savedLeadsRemoved = 0;
+    let searchDuplicatesRemoved = 0;
     const fresh = result.outcome.businesses.filter((b) => {
       const keys = [b.placeId || b.externalId ? `id:${b.placeId || b.externalId}` : "", b.phone ? `phone:${normalizeIdentity(b.phone)}` : "", b.website ? `site:${normalizeIdentity(b.website)}` : "", b.name && b.address ? `name-address:${normalizeIdentity(b.name)}|${normalizeIdentity(b.address)}` : ""].filter(Boolean);
-      if (keys.some((key) => savedKeys.has(key) || seenKeys.has(key)) || (legacyQuick ? isContacted(b, contactedSet) : isEstablishmentContacted(b, contactedSet))) return false;
+      const alreadySaved = keys.some((key) => savedKeys.has(key)) || (legacyQuick ? isContacted(b, contactedSet) : isEstablishmentContacted(b, contactedSet));
+      if (alreadySaved) {
+        savedLeadsRemoved += 1;
+        return false;
+      }
+      if (keys.some((key) => seenKeys.has(key))) {
+        searchDuplicatesRemoved += 1;
+        return false;
+      }
       keys.forEach((key) => seenKeys.add(key));
       return true;
     });
@@ -300,8 +310,8 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
     const outcome = {
       ...result.outcome,
       businesses: fresh,
-      ...(result.outcome.coverage && hidden
-        ? { coverage: { ...result.outcome.coverage, notes: [...result.outcome.coverage.notes, `${hidden} empresa(s) já abordada(s) ocultada(s).`] } }
+      ...(result.outcome.coverage
+        ? { coverage: { ...result.outcome.coverage, duplicatesRemoved: result.outcome.coverage.duplicatesRemoved + searchDuplicatesRemoved, savedLeadsRemoved, searchDuplicatesRemoved, newBusinessesAdded: fresh.length, notes: hidden ? [...result.outcome.coverage.notes, `${hidden} empresa(s) já salva(s) ou repetida(s) removida(s).`] : result.outcome.coverage.notes } }
         : {}),
     };
     continuationQueue.current = updateContinuations(continuationQueue.current, criteria, outcome);
@@ -317,6 +327,10 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
             requests: previousCoverage.requests + outcome.coverage.requests,
             rawResults: previousCoverage.rawResults + outcome.coverage.rawResults,
             duplicatesRemoved: previousCoverage.duplicatesRemoved + outcome.coverage.duplicatesRemoved,
+            savedLeadsRemoved: (previousCoverage.savedLeadsRemoved ?? 0) + (outcome.coverage.savedLeadsRemoved ?? 0),
+            searchDuplicatesRemoved: (previousCoverage.searchDuplicatesRemoved ?? 0) + (outcome.coverage.searchDuplicatesRemoved ?? 0),
+            newBusinessesAdded: (previousCoverage.newBusinessesAdded ?? 0) + (outcome.coverage.newBusinessesAdded ?? 0),
+            outsideRadiusRemoved: (previousCoverage.outsideRadiusRemoved ?? 0) + (outcome.coverage.outsideRadiusRemoved ?? 0),
             areasSearched: [...new Set([...(previousCoverage.areasSearched ?? []), ...(outcome.coverage.areasSearched ?? [])])],
             notes: [...previousCoverage.notes, ...outcome.coverage.notes],
           }

@@ -140,7 +140,16 @@ export type SearchOutcome = {
     queries: number;
     requests: number;
     rawResults: number;
+    /** Resultados removidos por já existirem no CRM ou por repetição nesta busca. */
     duplicatesRemoved: number;
+    /** Leads existentes removidos da resposta. */
+    savedLeadsRemoved?: number;
+    /** Repetições dentro dos resultados desta busca. */
+    searchDuplicatesRemoved?: number;
+    /** Empresas adicionadas após deduplicação nesta etapa. */
+    newBusinessesAdded?: number;
+    /** Resultados descartados por limite geográfico, quando há filtro de raio. */
+    outsideRadiusRemoved?: number;
     /** Há novas localidades programadas para o próximo lote. */
     hasMoreAreas?: boolean;
     /** Localidades efetivamente consultadas neste lote (não representa cobertura total). */
