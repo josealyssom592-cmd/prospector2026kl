@@ -14,7 +14,7 @@ export function validateBackupEntry(key: string, value: string) {
   if (key === "prospector:v1") crmSchema.parse(JSON.parse(value));
   else if (key === "prospector:contacted:v1") z.array(z.string()).parse(JSON.parse(value));
   else if (key === "prospector:templates:v1") z.object({ overrides: z.record(z.string(), z.object({ title: z.string().optional(), first: z.string().optional(), second: z.string().optional() })), custom: z.array(z.object({ id: z.string(), title: z.string(), first: z.string(), second: z.string() })) }).parse(JSON.parse(value));
-  else if (key.startsWith("prospector:country-preferences:v1")) z.object({ country: z.enum(["BR","US","PT","ES","FR","IT"]), countries: z.record(z.enum(["BR","US","PT","ES","FR","IT"]), z.object({ style: z.string().min(1).max(200), language: z.enum(["auto","pt","pt-PT","es","fr","it","en"]) })) }).parse(JSON.parse(value));
+  else if (key.startsWith("prospector:country-preferences:v1")) z.object({ country: z.enum(["BR","US","PT","ES","FR","IT","GB","CA","JP"]), countries: z.record(z.enum(["BR","US","PT","ES","FR","IT","GB","CA","JP"]), z.object({ style: z.string().min(1).max(200), language: z.enum(["auto","pt","pt-PT","es","fr","it","en"]) })) }).parse(JSON.parse(value));
 }
 export function createCompleteBackup(storage: Storage): CompleteBackup {
   const entries: Record<string,string> = {};

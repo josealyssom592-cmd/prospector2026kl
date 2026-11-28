@@ -19,6 +19,7 @@ import type { ProspectCountry } from "@/types";
 const countries: { value: ProspectCountry; label: string }[] = [
   { value: "BR", label: "Brasil" }, { value: "US", label: "Estados Unidos" }, { value: "PT", label: "Portugal" },
   { value: "ES", label: "Espanha" }, { value: "FR", label: "França" }, { value: "IT", label: "Itália" },
+  { value: "GB", label: "Reino Unido" }, { value: "CA", label: "Canadá" }, { value: "JP", label: "Japão" },
 ];
 
 export function QuickOpportunitySearch({ filters, onFiltersChange }: { filters: OpportunityFilters; onFiltersChange: (filters: OpportunityFilters) => void }) {

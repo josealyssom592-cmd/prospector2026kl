@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-const schema = z.object({ country: z.enum(["BR", "US", "PT", "ES", "FR", "IT"]), countries: z.record(z.enum(["BR", "US", "PT", "ES", "FR", "IT"]), z.object({ style: z.string().min(1).max(200), language: z.enum(["auto", "pt", "pt-PT", "es", "fr", "it", "en"]) })) });
+const schema = z.object({ country: z.enum(["BR", "US", "PT", "ES", "FR", "IT", "GB", "CA", "JP"]), countries: z.record(z.enum(["BR", "US", "PT", "ES", "FR", "IT", "GB", "CA", "JP"]), z.object({ style: z.string().min(1).max(200), language: z.enum(["auto", "pt", "pt-PT", "es", "fr", "it", "en"]) })) });
 export const readProspectingPreferences = createServerFn({ method: "GET" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
   const { data, error } = await context.supabase.from("prospecting_preferences").select("selected_country,countries").eq("user_id", context.userId).maybeSingle();
   if (error) throw new Error("Não foi possível recuperar suas preferências salvas.");

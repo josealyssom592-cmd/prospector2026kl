@@ -74,12 +74,12 @@ const errorHints: Record<string, string> = {
   permissao: "É necessário configurar o Google Cloud (APIs e billing) para utilizar esta integração.",
 };
 
-type Country = "BR" | "US" | "PT" | "ES" | "FR" | "IT";
+type Country = import("@/types").ProspectCountry;
 
-const COUNTRY_LABELS: Record<Country, string> = { BR: "Brasil", US: "Estados Unidos", PT: "Portugal", ES: "Espanha", FR: "França", IT: "Itália" };
-const COUNTRY_FLAGS: Record<Country, string> = { BR: "🇧🇷", US: "🇺🇸", PT: "🇵🇹", ES: "🇪🇸", FR: "🇫🇷", IT: "🇮🇹" };
-const CITY_EXAMPLE: Record<Country, string> = { BR: "Ex.: Pinheiros, São Paulo", US: "Ex.: Miami", PT: "Ex.: Lisboa", ES: "Ex.: Madrid", FR: "Ex.: Lyon", IT: "Ex.: Milano" };
-const DEFAULT_STATE: Record<Country, string> = { BR: "SP", US: "FL", PT: "", ES: "", FR: "", IT: "" };
+const COUNTRY_LABELS: Record<Country, string> = { BR: "Brasil", US: "Estados Unidos", PT: "Portugal", ES: "Espanha", FR: "França", IT: "Itália", GB: "Reino Unido", CA: "Canadá", JP: "Japão" };
+const COUNTRY_FLAGS: Record<Country, string> = { BR: "🇧🇷", US: "🇺🇸", PT: "🇵🇹", ES: "🇪🇸", FR: "🇫🇷", IT: "🇮🇹", GB: "🇬🇧", CA: "🇨🇦", JP: "🇯🇵" };
+const CITY_EXAMPLE: Record<Country, string> = { BR: "Ex.: Pinheiros, São Paulo", US: "Ex.: Miami", PT: "Ex.: Lisboa", ES: "Ex.: Madrid", FR: "Ex.: Lyon", IT: "Ex.: Milano", GB: "Ex.: Londres", CA: "Ex.: Toronto", JP: "Ex.: Tóquio" };
+const DEFAULT_STATE: Record<Country, string> = { BR: "SP", US: "FL", PT: "", ES: "", FR: "", IT: "", GB: "", CA: "", JP: "" };
 const DEFAULT_CATEGORY: Record<Country, string> = {
   BR: CATEGORY_LABELS[0] ?? "Restaurante",
   US: US_CATEGORY_LABELS[0] ?? "house cleaning",
@@ -87,6 +87,9 @@ const DEFAULT_CATEGORY: Record<Country, string> = {
   ES: segmentsForCountry("ES")[0]?.us ?? "",
   FR: segmentsForCountry("FR")[0]?.us ?? "",
   IT: segmentsForCountry("IT")[0]?.us ?? "",
+  GB: segmentsForCountry("GB")[0]?.us ?? "",
+  CA: segmentsForCountry("CA")[0]?.us ?? "",
+  JP: segmentsForCountry("JP")[0]?.us ?? "",
 };
 
 function parseLocations(city: string, expanded: string) {
