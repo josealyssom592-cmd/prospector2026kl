@@ -12,8 +12,10 @@ describe("consultas globais TomTom", () => {
   ])("direciona a consulta %s para a região informada", (country, term, city, _name) => {
     const url = new URL(buildTomTomSearchUrl({ country, category: term, city, limit: 20 }, "test-key"));
     expect(url.hostname).toBe("api.tomtom.com");
-    expect(url.pathname).toContain("poiSearch/");
+    expect(url.pathname).toContain("/search/2/poiSearch/");
     expect(url.searchParams.get("countrySet")).toBe(country);
+    expect(url.searchParams.get("key")).toBe("test-key");
+    expect(url.searchParams.has("idxSet")).toBe(false);
     expect(decodeURIComponent(url.pathname)).toContain(city);
   });
 

@@ -68,10 +68,10 @@ const errorHints: Record<string, string> = {
   timeout: "A pesquisa demorou mais que o esperado. Tente novamente.",
   "rate-limit": "Limite de consultas atingido. Aguarde alguns instantes e tente novamente.",
   rede: "Não foi possível realizar a busca. Verifique sua conexão.",
-  local: "Escolha um estado brasileiro válido para realizar a busca.",
-  config: "Google Maps não está configurado.",
+  local: "Revise a localização informada para realizar a busca.",
+  config: "A chave do provedor de busca não está configurada ou é inválida.",
   limite: "Limite mensal de buscas atingido. Aumente o limite em Configurações para continuar.",
-  permissao: "É necessário configurar o Google Cloud (APIs e billing) para utilizar esta integração.",
+  permissao: "A chave não tem permissão para usar a API Search do TomTom.",
 };
 
 type Country = import("@/types").ProspectCountry;
