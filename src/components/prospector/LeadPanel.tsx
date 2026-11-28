@@ -74,7 +74,7 @@ function PlaceGallery({ business }: { business: Business }) {
         ))}
       </div>
       <p className="text-[11px] text-muted-foreground">
-        Fotos © {business.source === "TomTom" ? "TomTom" : "Google Maps"}
+        Fotos © {business.source || "TomTom"}
         {photoAttributions.length > 0 ? ` · ${photoAttributions.join(", ")}` : ""}
       </p>
     </section>
@@ -382,7 +382,7 @@ function LeadDetail({ business }: { business: Business | Lead }) {
               rel="noreferrer"
               className="inline-block text-xs text-primary underline underline-offset-2"
             >
-              Ver no Google Maps
+              Ver no mapa da fonte
             </a>
           ) : null}
         </div>

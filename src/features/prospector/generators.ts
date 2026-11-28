@@ -21,7 +21,7 @@ export function buildSitePrompt(business: Business, profile?: SenderProfile) {
   const confirmed = (label: string, value: string | null | undefined) => (value?.trim() ? `- ${label}: ${value.trim()}` : "");
   const hasPhone = !!business.phone;
   const reputation = business.rating !== null && business.rating !== undefined
-    ? `${business.rating.toFixed(1)} no Google${business.reviews !== null && business.reviews !== undefined ? ` (${business.reviews} avaliações)` : ""}`
+    ? `${business.rating.toFixed(1)} na fonte${business.reviews !== null && business.reviews !== undefined ? ` (${business.reviews} avaliações)` : ""}`
     : null;
   const reviewQuotes = (business.publicReviews ?? []).map((review) =>
     `- “${review.text}”${review.author ? ` — ${review.author}` : ""}${review.rating !== null ? ` (${review.rating.toFixed(1)}/5)` : ""}`,
@@ -39,11 +39,11 @@ Você é um designer e desenvolvedor web sênior. Crie um site institucional pro
 
 ## Identificação e posicionamento
 - Empresa: ${business.name}
-- Segmento/categoria informada pelo Google: ${business.category}
+- Segmento/categoria informada pela fonte: ${business.category}
 - Região: ${[business.city, business.state].filter(Boolean).join(" — ") || "não informada"}
 ${confirmed("Descrição pública", business.description)}
 
-## Dados confirmados na fonte Google Maps
+## Dados confirmados na fonte TomTom
 - Endereço: ${fullAddress(business)}
 ${confirmed("Telefone", business.phone ? formatPhone(business.phone) : null)}
 ${hasPhone ? `- WhatsApp: usar o mesmo número somente como CTA de contato; não afirmar que aceita pedidos ou agendamentos por WhatsApp.` : ""}
@@ -51,9 +51,9 @@ ${confirmed("Site atual", business.website)}
 ${confirmed("Instagram", business.instagram)}
 ${confirmed("Outra rede/link público", business.socialUrl)}
 ${confirmed("Horários", business.openingHours)}
-${confirmed("Perfil no Google Maps", business.mapsUrl ?? business.sourceUrl)}
+${confirmed("Perfil na fonte", business.mapsUrl ?? business.sourceUrl)}
 ${confirmed("Reputação", reputation)}
-${business.photoRefs?.length ? `- Há ${business.photoRefs.length} foto(s) pública(s) do Google Maps disponíveis para referência visual; só use fotos que forem efetivamente fornecidas ao projeto e preserve as atribuições necessárias.` : ""}
+${business.photoRefs?.length ? `- Há ${business.photoRefs.length} foto(s) pública(s) disponíveis para referência visual; só use fotos que forem efetivamente fornecidas ao projeto e preserve as atribuições necessárias.` : ""}
 
 ## Objetivo comercial
 Gerar confiança para pessoas que pesquisam por ${business.category.toLowerCase()}${business.city ? ` em ${business.city}` : " na região"} e conduzi-las ao contato pelos canais confirmados. Não presumir conversão por agendamento, pedido, orçamento ou visita sem confirmação.
@@ -65,10 +65,10 @@ Defina uma direção visual contemporânea e compatível com o segmento “${bus
 - Hero: nome da empresa, mensagem de valor sem promessas não confirmadas e CTA ${hasPhone ? "para contato por WhatsApp/telefone" : "para contato (canal a confirmar)"}.
 ${business.description ? "- Apresentação: adaptar a descrição pública acima sem ampliar ou inventar a história da empresa." : "- Apresentação: criar uma área discreta e editável internamente; não exibir texto de preenchimento ao visitante."}
 - Serviços/produtos: só criar cards para itens explicitamente confirmados. Como a fonte não detalha itens, deixe esta seção fora do site público ou pronta para preenchimento no editor, sem placeholders visíveis.
-${reputation ? "- Prova social: destacar visualmente a nota e a quantidade de avaliações reais do Google, mantendo os números exatos." : ""}
+${reputation ? "- Prova social: destacar visualmente a nota e a quantidade de avaliações reais da fonte, mantendo os números exatos." : ""}
 ${reviewQuotes.length ? `- Avaliações públicas que podem ser usadas literalmente, com autoria e nota somente quando indicadas:
 ${reviewQuotes.join("\n")}` : "- Não criar depoimentos, nomes de clientes, estrelas ou números de avaliações fictícios."}
-${business.address ? "- Localização: exibir o endereço confirmado e um link para o perfil no Google Maps." : ""}
+${business.address ? "- Localização: exibir o endereço confirmado e um link para o perfil na fonte, quando disponível." : ""}
 ${hasPhone ? "- Contato e CTA final: telefone e WhatsApp com o número confirmado." : ""}
 
 ## SEO e experiência
@@ -267,7 +267,7 @@ Telefone: ${formatPhone(business.phone)}
 Site: ${business.website ?? "sem site informado na fonte"}
 Instagram: ${business.instagram ?? "não informado"}
 Avaliações: ${NAO_DISPONIVEL_FONTE}
-Fonte: ${business.source || "Google Maps"} · ${business.externalId || "Não informado"}`,
+Fonte: ${business.source || "TomTom"} · ${business.externalId || "Não informado"}`,
     },
     {
       title: "Score e motivos",

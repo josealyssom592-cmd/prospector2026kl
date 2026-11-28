@@ -1,7 +1,7 @@
 /**
  * Regra única de "site próprio".
  *
- * Muitas empresas colocam no Google Maps apenas um link de rede social ou
+ * Muitas empresas informam no perfil de localização apenas um link de rede social ou
  * agregador (Instagram, WhatsApp, Linktree, Facebook, TikTok, etc.).
  * Para a prospecção isso conta como SEM SITE — é justamente o cliente ideal.
  */

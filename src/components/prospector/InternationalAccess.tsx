@@ -25,7 +25,7 @@ export function InternationalAccess() {
     finally { setBusy(false); }
   };
   return <section className="space-y-3 border-y border-border py-4" aria-label="Acesso à pesquisa internacional">
-    <p className="text-sm text-muted-foreground">Entre para pesquisar no exterior. Consultas do Google Maps são cobradas e buscas ampliadas podem aumentar o custo.</p>
+    <p className="text-sm text-muted-foreground">Entre para pesquisar no exterior. Consultas ao TomTom são cobradas e buscas ampliadas podem aumentar o custo.</p>
     <SocialSignIn />
     <div className="grid gap-3 sm:grid-cols-2"><div><Label htmlFor="international-email">E-mail</Label><Input id="international-email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} /></div><div><Label htmlFor="international-password">Senha</Label><Input id="international-password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} /></div></div>
     <div className="flex flex-wrap gap-2"><Button disabled={busy || !email || password.length < 6} onClick={() => void submit(false)}>Entrar</Button><Button variant="outline" disabled={busy || !email || password.length < 6} onClick={() => void submit(true)}>Criar conta</Button></div>

@@ -98,17 +98,17 @@ export function SourceNotice({ className, country = "BR" }: { className?: string
     <p className={cn("text-xs text-muted-foreground", className)}>
       Dados de estabelecimentos ©{" "}
       <a
-        href="https://developers.google.com/maps/documentation/places/web-service"
+        href="https://developer.tomtom.com/search-api/documentation/search-api/points-of-interest-search"
         target="_blank"
         rel="noreferrer"
         className="underline underline-offset-2 hover:text-foreground"
       >
-        Google Maps Platform — Places API
+        TomTom Search API
       </a>
-      {country === "US" ? ". Resultados nos Estados Unidos (en-US). Cobertura" : country !== "BR" ? `. Somente resultados em ${({ PT: "Portugal", ES: "Espanha", FR: "França", IT: "Itália" } as Record<string, string>)[country] ?? country}. Cobertura` : ". Somente resultados no Brasil (pt-BR). Cobertura"} conforme o retorno oficial do Google — não é a lista
-      completa de empresas da cidade. A busca consulta o Google sob demanda; este projeto não mantém um catálogo
-      permanente nem uma atualização diária de empresas. Os dados do Google não são armazenados para formar uma base
-      persistente. Nenhuma fonte alternativa com licença e credenciais disponíveis foi identificada para este projeto.
+      {country === "US" ? ". Resultados nos Estados Unidos (en-US). Cobertura" : country !== "BR" ? `. Somente resultados em ${({ PT: "Portugal", ES: "Espanha", FR: "França", IT: "Itália" } as Record<string, string>)[country] ?? country}. Cobertura` : ". Somente resultados no Brasil (pt-BR). Cobertura"} conforme o retorno oficial do TomTom — não é a lista
+      completa de empresas da cidade. A busca consulta o TomTom sob demanda; este projeto não mantém um catálogo
+      permanente nem uma atualização diária de empresas. Os dados retornados não são armazenados para formar uma base
+      persistente.
     </p>
   );
 }

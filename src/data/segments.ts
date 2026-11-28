@@ -76,7 +76,7 @@ export function relatedTerms(term: string, isUS: boolean): string[] {
   return (isUS ? seg?.usExtra : seg?.brExtra) ?? [];
 }
 
-/** Países europeus com busca no idioma local (mesma integração do Google Places). */
+/** Países europeus com busca no idioma local pela integração TomTom. */
 export type EuropeCountry = "PT" | "ES" | "FR" | "IT";
 
 /** [rótulo, termo principal, termos complementares] por país, no idioma local. */

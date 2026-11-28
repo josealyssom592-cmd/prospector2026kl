@@ -33,7 +33,7 @@ export type StateCode = (typeof STATES)[number];
 
 /** Nome exibido e pontos de cobertura distribuídos por UF.
  * Cada lote consulta só algumas destas cidades para manter a busca dentro das
- * cotas do Google Maps; os próximos lotes avançam para as demais áreas. */
+ * limites da busca; os próximos lotes avançam para as demais áreas. */
 export const BRAZILIAN_STATES: Record<StateCode, { name: string; areas: string[] }> = {
   AC: { name: "Acre", areas: ["Rio Branco", "Cruzeiro do Sul", "Sena Madureira"] },
   AL: { name: "Alagoas", areas: ["Maceió", "Arapiraca", "Palmeira dos Índios", "Penedo"] },

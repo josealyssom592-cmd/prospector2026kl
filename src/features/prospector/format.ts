@@ -61,9 +61,9 @@ export function siteLabel(business: Business) {
 
 
 export function ratingLabel(business: Business) {
-  if (business.rating === null || business.rating === undefined) return "Sem avaliações no Google";
+  if (business.rating === null || business.rating === undefined) return "Sem avaliações na fonte";
   const num = typeof business.rating === "number" ? business.rating : Number(business.rating);
-  if (isNaN(num)) return "Sem avaliações no Google";
+  if (isNaN(num)) return "Sem avaliações na fonte";
   const reviews = typeof business.reviews === "number" && !isNaN(business.reviews) ? ` · ${business.reviews} avaliações` : "";
   return `★ ${num.toFixed(1)}${reviews}`;
 }

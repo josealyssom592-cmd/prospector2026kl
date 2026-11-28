@@ -37,7 +37,7 @@ function regionLabel(country: string, region: string) {
 import { ClientOnly } from "@tanstack/react-router";
 import type { Business } from "@/types";
 
-// Leaflet só funciona no navegador: carregado depois da hidratação.
+// O SDK TomTom é carregado apenas no navegador, depois da hidratação.
 const MAP_PREF_KEY = "prospector:map-minimized:v1";
 const ResultsMap = lazy(() => import("@/components/prospector/ResultsMap"));
 
@@ -48,12 +48,12 @@ export const Route = createFileRoute("/prospeccao")({
       {
         name: "description",
         content:
-          "Busque empresas reais por categoria e estado usando dados oficiais do Google Maps e encontre negócios sem site informado.",
+          "Busque empresas reais por categoria e estado usando dados do TomTom e encontre negócios sem site informado.",
       },
       { property: "og:title", content: "Prospecção de empresas locais | Prospector" },
       {
         property: "og:description",
-        content: "Busque empresas por categoria e estado com dados oficiais do Google Maps.",
+        content: "Busque empresas por categoria e estado com dados do TomTom.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

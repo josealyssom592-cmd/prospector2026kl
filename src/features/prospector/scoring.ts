@@ -38,7 +38,7 @@ export function isRelevantCategory(category: string) {
 }
 
 /**
- * Lead Score 0–100 calculado SOMENTE com dados realmente retornados pelo Google Places.
+ * Lead Score 0–100 calculado somente com dados realmente retornados pela fonte de busca.
  * Nada é inferido nem inventado.
  */
 export function scoreBusiness(
@@ -50,7 +50,7 @@ export function scoreBusiness(
   if (business.phone) factors.push({ label: "Telefone disponível", points: 15 });
   if (normalizePhone(business.phone)) factors.push({ label: "WhatsApp provável", points: 10 });
   if (business.rating !== null && business.rating > 4.5)
-    factors.push({ label: `Nota ${business.rating.toFixed(1)} no Google`, points: 10 });
+    factors.push({ label: `Nota ${business.rating.toFixed(1)} na fonte`, points: 10 });
   if (business.reviews !== null && business.reviews > 100)
     factors.push({ label: `${business.reviews} avaliações`, points: 10 });
   if (business.instagram) factors.push({ label: "Instagram identificado", points: 5 });

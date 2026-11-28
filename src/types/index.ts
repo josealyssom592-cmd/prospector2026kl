@@ -60,7 +60,7 @@ export type Business = {
   reviews: number | null;
   photoRefs: string[];
   photoAttributions: string[];
-  /** Resumo editorial e avaliações públicas retornados pelo Google Places, quando disponíveis. */
+  /** Resumo editorial e avaliações públicas retornados pela fonte de busca, quando disponíveis. */
   description?: string | null;
   publicReviews?: PublicReview[];
   score: number;

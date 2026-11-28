@@ -89,8 +89,8 @@ export function CreateSiteDialog({
           <DialogTitle>Preparar projeto do site</DialogTitle>
           <DialogDescription>
             {loadingDetails
-              ? "Consultando os dados públicos detalhados no Google Maps antes de preparar o prompt."
-              : "Dados públicos encontrados no Google Maps e prompt estruturado pronto para uso."}
+              ? "Consultando os dados públicos detalhados no TomTom antes de preparar o prompt."
+              : "Dados públicos encontrados no TomTom e prompt estruturado pronto para uso."}
           </DialogDescription>
         </DialogHeader>
 

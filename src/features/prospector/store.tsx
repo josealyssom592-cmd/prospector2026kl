@@ -14,7 +14,9 @@ import {
   type ReactNode,
 } from "react";
 import { businessSearchRepository } from "./repository";
-import type { SearchErrorCode } from "@/lib/business-search.functions";
+
+type SearchErrorCode = "vazio" | "amplo" | "timeout" | "rate-limit" | "rede" | "local" | "config" | "permissao" | "limite";
+
 import type {
   Activity,
   Business,
@@ -41,7 +43,7 @@ type Persisted = {
   /** Seleção temporária de empresas (persiste entre pesquisas e recarregamentos). */
   selection: Business[];
   profile: { personalName: string; companyName: string };
-  /** E-mails preenchidos manualmente, por empresa (a Places API não retorna e-mail). */
+  /** E-mails preenchidos manualmente, por empresa (a busca de POIs não retorna e-mail). */
   emails: Record<string, string>;
 };
 
@@ -251,7 +253,7 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
           code: timeout ? "timeout" : "rede",
           message: timeout
             ? "A pesquisa demorou mais que o esperado."
-            : "Não foi possível consultar o Google Maps.",
+            : "Não foi possível consultar o TomTom.",
           detail: (error as Error)?.message,
         },
         criteria,
@@ -446,7 +448,7 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
                 {
                   id: `${Date.now()}-${Math.random()}`,
                   date: stamp(),
-                  label: "Lead salvo em lote a partir do Google Maps",
+                  label: "Lead salvo em lote a partir do TomTom",
                 },
               ],
             });
@@ -542,7 +544,7 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
             notes: "",
             lastContact: null,
             nextFollowUp: null,
-            history: [{ id: `${Date.now()}`, date: stamp(), label: "Lead salvo a partir do Google Maps" }],
+            history: [{ id: `${Date.now()}`, date: stamp(), label: "Lead salvo a partir do TomTom" }],
           };
           return {
             ...prev,

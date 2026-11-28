@@ -4,7 +4,7 @@ import { newOpportunities, opportunityMatches, quickSearchCriteria } from "./opp
 import { categoryGroups } from "@/data/category-catalog";
 
 const company = (patch: Partial<Business> = {}): Business => ({
-  id: "real-1", externalId: "real-1", placeId: "real-1", name: "Empresa", source: "Google Maps", sourceUrl: null, mapsUrl: null,
+  id: "real-1", externalId: "real-1", placeId: "real-1", name: "Empresa", source: "TomTom", sourceUrl: null, mapsUrl: null,
   category: "eletricista", street: null, houseNumber: null, neighborhood: null, city: "São Paulo", state: "SP", postalCode: null,
   address: "Rua Um, 10", phone: "11999990000", website: null, instagram: null, openingHours: null,
   latitude: 0, longitude: 0, rating: 4.5, reviews: 12, photoRefs: [], photoAttributions: [], score: 80, scoreFactors: [], ...patch,
