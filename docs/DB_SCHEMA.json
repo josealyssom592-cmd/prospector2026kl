@@ -2,13 +2,160 @@
   "enums": [],
   "funcoes": [
     {
+      "nome": "increment_places_usage",
+      "retorno": "integer",
+      "definicao": "CREATE OR REPLACE FUNCTION public.increment_places_usage(p_month text, p_calls integer)\n RETURNS integer\n LANGUAGE sql\n SECURITY DEFINER\n SET search_path TO 'public'\nAS $function$\n  INSERT INTO public.places_api_usage (month, calls) VALUES (p_month, p_calls)\n  ON CONFLICT (month) DO UPDATE SET calls = places_api_usage.calls + EXCLUDED.calls, updated_at = now()\n  RETURNING calls;\n$function$\n",
+      "argumentos": "p_month text, p_calls integer"
+    },
+    {
+      "nome": "patch_prospecting_preferences",
+      "retorno": "void",
+      "definicao": "CREATE OR REPLACE FUNCTION public.patch_prospecting_preferences(p_country text DEFAULT NULL::text, p_preference_country text DEFAULT NULL::text, p_patch jsonb DEFAULT '{}'::jsonb)\n RETURNS void\n LANGUAGE plpgsql\n SET search_path TO ''\nAS $function$\nBEGIN\n IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Authentication required' USING ERRCODE='42501'; END IF;\n IF p_country IS NOT NULL AND p_country NOT IN ('BR','US','PT','ES','FR','IT') THEN RAISE EXCEPTION 'Invalid country'; END IF;\n IF p_preference_country IS NOT NULL AND p_preference_country NOT IN ('BR','US','PT','ES','FR','IT') THEN RAISE EXCEPTION 'Invalid preference country'; END IF;\n IF jsonb_typeof(p_patch) <> 'object' OR EXISTS(SELECT 1 FROM jsonb_object_keys(p_patch) k WHERE k NOT IN ('style','language')) THEN RAISE EXCEPTION 'Invalid patch'; END IF;\n IF p_patch ? 'style' AND (jsonb_typeof(p_patch->'style') <> 'string' OR length(p_patch->>'style') NOT BETWEEN 1 AND 200) THEN RAISE EXCEPTION 'Invalid style'; END IF;\n IF p_patch ? 'language' AND (p_patch->>'language' IS NULL OR p_patch->>'language' NOT IN ('auto','pt','pt-PT','es','fr','it','en')) THEN RAISE EXCEPTION 'Invalid language'; END IF;\n INSERT INTO public.prospecting_preferences(user_id,selected_country,countries) VALUES(auth.uid(),coalesce(p_country,'BR'),CASE WHEN p_preference_country IS NULL THEN '{}'::jsonb ELSE jsonb_build_object(p_preference_country,jsonb_build_object('style','curta','language','auto') || p_patch) END)\n ON CONFLICT(user_id) DO UPDATE SET selected_country=coalesce(p_country,prospecting_preferences.selected_country),countries=CASE WHEN p_preference_country IS NULL THEN prospecting_preferences.countries ELSE jsonb_set(prospecting_preferences.countries,ARRAY[p_preference_country],jsonb_build_object('style','curta','language','auto') || coalesce(prospecting_preferences.countries->p_preference_country,'{}'::jsonb) || p_patch,true) END,updated_at=now();\nEND; $function$\n",
+      "argumentos": "p_country text DEFAULT NULL::text, p_preference_country text DEFAULT NULL::text, p_patch jsonb DEFAULT '{}'::jsonb"
+    },
+    {
       "nome": "prospector_is_active_admin",
       "retorno": "boolean",
       "definicao": "CREATE OR REPLACE FUNCTION public.prospector_is_active_admin()\n RETURNS boolean\n LANGUAGE sql\n STABLE SECURITY DEFINER\n SET search_path TO ''\n SET row_security TO 'off'\nAS $function$ SELECT EXISTS (SELECT 1 FROM public.prospector_accounts WHERE auth_user_id = auth.uid() AND role = 'admin' AND active = true) $function$\n",
       "argumentos": ""
+    },
+    {
+      "nome": "reserve_places_call",
+      "retorno": "TABLE(month text, calls integer, monthly_limit integer, allowed boolean)",
+      "definicao": "CREATE OR REPLACE FUNCTION public.reserve_places_call()\n RETURNS TABLE(month text, calls integer, monthly_limit integer, allowed boolean)\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\nDECLARE v_month text := to_char(now() AT TIME ZONE 'UTC','YYYY-MM'); v_limit integer; v_calls integer;\nBEGIN\n SELECT s.monthly_limit INTO v_limit FROM public.places_api_settings s WHERE s.id=1 FOR UPDATE;\n IF v_limit IS NULL THEN RAISE EXCEPTION 'Missing Places settings'; END IF;\n INSERT INTO public.places_api_usage(month,calls) VALUES(v_month,0) ON CONFLICT DO NOTHING;\n SELECT u.calls INTO v_calls FROM public.places_api_usage u WHERE u.month=v_month FOR UPDATE;\n IF v_calls >= floor(v_limit::numeric * 0.95) THEN RETURN QUERY SELECT v_month,v_calls,v_limit,false; RETURN; END IF;\n UPDATE public.places_api_usage u SET calls=u.calls+1,updated_at=now() WHERE u.month=v_month RETURNING u.calls INTO v_calls;\n RETURN QUERY SELECT v_month,v_calls,v_limit,true;\nEND; $function$\n",
+      "argumentos": ""
+    },
+    {
+      "nome": "reserve_public_operation",
+      "retorno": "boolean",
+      "definicao": "CREATE OR REPLACE FUNCTION public.reserve_public_operation(p_operation text)\n RETURNS boolean\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\nDECLARE v_limit integer; v_now timestamptz := clock_timestamp(); v_start timestamptz; v_calls integer;\nBEGIN\n v_limit := CASE p_operation WHEN 'search' THEN 60 WHEN 'details' THEN 120 WHEN 'photos' THEN 60 WHEN 'translate' THEN 20 WHEN 'audit' THEN 30 WHEN 'usage' THEN 240 ELSE NULL END;\n IF v_limit IS NULL THEN RAISE EXCEPTION 'Unknown operation'; END IF;\n INSERT INTO public.operation_rate_windows(operation,window_start,calls) VALUES(p_operation,v_now,0) ON CONFLICT DO NOTHING;\n SELECT window_start,calls INTO v_start,v_calls FROM public.operation_rate_windows WHERE operation=p_operation FOR UPDATE;\n IF v_now >= v_start + interval '60 seconds' THEN v_start := v_now; v_calls := 0; END IF;\n IF v_calls >= v_limit THEN RETURN false; END IF;\n UPDATE public.operation_rate_windows SET window_start=v_start,calls=v_calls+1 WHERE operation=p_operation;\n RETURN true;\nEND; $function$\n",
+      "argumentos": "p_operation text"
+    },
+    {
+      "nome": "reserve_scoped_operation",
+      "retorno": "boolean",
+      "definicao": "CREATE OR REPLACE FUNCTION public.reserve_scoped_operation(p_operation text, p_user text, p_origin text)\n RETURNS boolean\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\nDECLARE v_limit integer; v_now timestamptz:=clock_timestamp(); v_subject text; v_start timestamptz; v_calls integer; v_cap integer;\nBEGIN\n IF p_user !~ '^(anonymous|user:[0-9a-f-]{36})$' OR p_origin !~ '^origin:[0-9a-f]{64}$' OR p_user IS NULL OR p_origin IS NULL THEN RAISE EXCEPTION 'Invalid subject'; END IF;\n IF NOT public.reserve_public_operation(p_operation) THEN RETURN false; END IF;\n v_limit:=CASE p_operation WHEN 'search' THEN 60 WHEN 'details' THEN 120 WHEN 'photos' THEN 60 WHEN 'translate' THEN 20 WHEN 'audit' THEN 30 WHEN 'usage' THEN 240 END;\n DELETE FROM public.scoped_operation_windows WHERE window_start < v_now - interval '2 minutes';\n FOREACH v_subject IN ARRAY ARRAY[p_user,p_origin] LOOP\n  v_cap:=CASE WHEN v_subject=p_origin THEN v_limit ELSE greatest(1,v_limit/4) END;\n  INSERT INTO public.scoped_operation_windows(operation,subject,window_start,calls) VALUES(p_operation,v_subject,v_now,0) ON CONFLICT DO NOTHING;\n  SELECT window_start,calls INTO v_start,v_calls FROM public.scoped_operation_windows WHERE operation=p_operation AND subject=v_subject FOR UPDATE;\n  IF v_now >= v_start + interval '60 seconds' THEN v_start:=v_now; v_calls:=0; END IF;\n  IF v_calls >= v_cap THEN RETURN false; END IF;\n  UPDATE public.scoped_operation_windows SET window_start=v_start,calls=v_calls+1 WHERE operation=p_operation AND subject=v_subject;\n END LOOP;\n RETURN true;\nEND; $function$\n",
+      "argumentos": "p_operation text, p_user text, p_origin text"
+    },
+    {
+      "nome": "set_places_limit_authorized",
+      "retorno": "void",
+      "definicao": "CREATE OR REPLACE FUNCTION public.set_places_limit_authorized(p_limit integer)\n RETURNS void\n LANGUAGE plpgsql\n SECURITY DEFINER\n SET search_path TO ''\nAS $function$\nBEGIN\n IF auth.uid() IS NULL OR NOT EXISTS(SELECT 1 FROM public.user_roles r WHERE r.user_id=auth.uid() AND r.role='admin') THEN RAISE EXCEPTION 'Administrator required' USING ERRCODE='42501'; END IF;\n IF p_limit < 10 OR p_limit > 1000000 OR p_limit IS NULL THEN RAISE EXCEPTION 'Invalid limit'; END IF;\n PERFORM 1 FROM public.places_api_settings s WHERE s.id=1 FOR UPDATE;\n IF NOT FOUND THEN RAISE EXCEPTION 'Missing Places settings'; END IF;\n UPDATE public.places_api_settings SET monthly_limit=p_limit,updated_at=now() WHERE id=1;\nEND; $function$\n",
+      "argumentos": "p_limit integer"
     }
   ],
   "tabelas": [
+    {
+      "tabela": "operation_rate_windows",
+      "colunas": [
+        {
+          "nome": "operation",
+          "nulo": "NO",
+          "tipo": "text",
+          "default": null,
+          "tipo_udt": "text"
+        },
+        {
+          "nome": "window_start",
+          "nulo": "NO",
+          "tipo": "timestamp with time zone",
+          "default": null,
+          "tipo_udt": "timestamptz"
+        },
+        {
+          "nome": "calls",
+          "nulo": "NO",
+          "tipo": "integer",
+          "default": "0",
+          "tipo_udt": "int4"
+        }
+      ]
+    },
+    {
+      "tabela": "places_api_settings",
+      "colunas": [
+        {
+          "nome": "id",
+          "nulo": "NO",
+          "tipo": "smallint",
+          "default": "1",
+          "tipo_udt": "int2"
+        },
+        {
+          "nome": "monthly_limit",
+          "nulo": "NO",
+          "tipo": "integer",
+          "default": "1000",
+          "tipo_udt": "int4"
+        },
+        {
+          "nome": "updated_at",
+          "nulo": "NO",
+          "tipo": "timestamp with time zone",
+          "default": "now()",
+          "tipo_udt": "timestamptz"
+        }
+      ]
+    },
+    {
+      "tabela": "places_api_usage",
+      "colunas": [
+        {
+          "nome": "month",
+          "nulo": "NO",
+          "tipo": "text",
+          "default": null,
+          "tipo_udt": "text"
+        },
+        {
+          "nome": "calls",
+          "nulo": "NO",
+          "tipo": "integer",
+          "default": "0",
+          "tipo_udt": "int4"
+        },
+        {
+          "nome": "updated_at",
+          "nulo": "NO",
+          "tipo": "timestamp with time zone",
+          "default": "now()",
+          "tipo_udt": "timestamptz"
+        }
+      ]
+    },
+    {
+      "tabela": "prospecting_preferences",
+      "colunas": [
+        {
+          "nome": "user_id",
+          "nulo": "NO",
+          "tipo": "uuid",
+          "default": null,
+          "tipo_udt": "uuid"
+        },
+        {
+          "nome": "selected_country",
+          "nulo": "NO",
+          "tipo": "text",
+          "default": "'BR'::text",
+          "tipo_udt": "text"
+        },
+        {
+          "nome": "countries",
+          "nulo": "NO",
+          "tipo": "jsonb",
+          "default": "'{}'::jsonb",
+          "tipo_udt": "jsonb"
+        },
+        {
+          "nome": "updated_at",
+          "nulo": "NO",
+          "tipo": "timestamp with time zone",
+          "default": "now()",
+          "tipo_udt": "timestamptz"
+        }
+      ]
+    },
     {
       "tabela": "prospector_access_keys",
       "colunas": [
@@ -142,9 +289,101 @@
           "tipo_udt": "timestamptz"
         }
       ]
+    },
+    {
+      "tabela": "scoped_operation_windows",
+      "colunas": [
+        {
+          "nome": "operation",
+          "nulo": "NO",
+          "tipo": "text",
+          "default": null,
+          "tipo_udt": "text"
+        },
+        {
+          "nome": "subject",
+          "nulo": "NO",
+          "tipo": "text",
+          "default": null,
+          "tipo_udt": "text"
+        },
+        {
+          "nome": "window_start",
+          "nulo": "NO",
+          "tipo": "timestamp with time zone",
+          "default": null,
+          "tipo_udt": "timestamptz"
+        },
+        {
+          "nome": "calls",
+          "nulo": "NO",
+          "tipo": "integer",
+          "default": "0",
+          "tipo_udt": "int4"
+        }
+      ]
+    },
+    {
+      "tabela": "user_roles",
+      "colunas": [
+        {
+          "nome": "id",
+          "nulo": "NO",
+          "tipo": "uuid",
+          "default": "gen_random_uuid()",
+          "tipo_udt": "uuid"
+        },
+        {
+          "nome": "user_id",
+          "nulo": "NO",
+          "tipo": "uuid",
+          "default": null,
+          "tipo_udt": "uuid"
+        },
+        {
+          "nome": "role",
+          "nulo": "NO",
+          "tipo": "text",
+          "default": null,
+          "tipo_udt": "text"
+        }
+      ]
     }
   ],
   "policies": [
+    {
+      "roles": [
+        "authenticated"
+      ],
+      "using": null,
+      "policy": "Insert own prospecting preferences",
+      "tabela": "prospecting_preferences",
+      "comando": "INSERT",
+      "permissiva": "PERMISSIVE",
+      "with_check": "(auth.uid() = user_id)"
+    },
+    {
+      "roles": [
+        "authenticated"
+      ],
+      "using": "(auth.uid() = user_id)",
+      "policy": "Read own prospecting preferences",
+      "tabela": "prospecting_preferences",
+      "comando": "SELECT",
+      "permissiva": "PERMISSIVE",
+      "with_check": null
+    },
+    {
+      "roles": [
+        "authenticated"
+      ],
+      "using": "(auth.uid() = user_id)",
+      "policy": "Update own prospecting preferences",
+      "tabela": "prospecting_preferences",
+      "comando": "UPDATE",
+      "permissiva": "PERMISSIVE",
+      "with_check": "(auth.uid() = user_id)"
+    },
     {
       "roles": [
         "authenticated"
@@ -221,21 +460,60 @@
       "comando": "SELECT",
       "permissiva": "PERMISSIVE",
       "with_check": null
+    },
+    {
+      "roles": [
+        "authenticated"
+      ],
+      "using": "(user_id = auth.uid())",
+      "policy": "Read own roles",
+      "tabela": "user_roles",
+      "comando": "SELECT",
+      "permissiva": "PERMISSIVE",
+      "with_check": null
     }
   ],
   "triggers": [],
-  "gerado_em": "2026-10-30T19:58:38.771395+00:00",
+  "gerado_em": "2026-11-28T18:22:39.323842+00:00",
   "rls_ativo": {
+    "user_roles": true,
+    "places_api_usage": true,
+    "places_api_settings": true,
     "prospector_accounts": true,
+    "operation_rate_windows": true,
     "prospector_access_keys": true,
-    "prospector_account_data": true
+    "prospecting_preferences": true,
+    "prospector_account_data": true,
+    "scoped_operation_windows": true
   },
   "contagem_linhas": {
+    "user_roles": 0,
+    "places_api_usage": 1,
+    "places_api_settings": 1,
     "prospector_accounts": 0,
+    "operation_rate_windows": 5,
     "prospector_access_keys": 0,
-    "prospector_account_data": 0
+    "prospecting_preferences": 6,
+    "prospector_account_data": 0,
+    "scoped_operation_windows": 2
   },
   "chaves_primarias": [
+    {
+      "coluna": "operation",
+      "tabela": "operation_rate_windows"
+    },
+    {
+      "coluna": "id",
+      "tabela": "places_api_settings"
+    },
+    {
+      "coluna": "month",
+      "tabela": "places_api_usage"
+    },
+    {
+      "coluna": "user_id",
+      "tabela": "prospecting_preferences"
+    },
     {
       "coluna": "id",
       "tabela": "prospector_access_keys"
@@ -247,6 +525,18 @@
     {
       "coluna": "account_number",
       "tabela": "prospector_accounts"
+    },
+    {
+      "coluna": "operation",
+      "tabela": "scoped_operation_windows"
+    },
+    {
+      "coluna": "subject",
+      "tabela": "scoped_operation_windows"
+    },
+    {
+      "coluna": "id",
+      "tabela": "user_roles"
     }
   ],
   "chaves_estrangeiras": [
@@ -257,5 +547,5 @@
     }
   ],
   "triggers_auth_users": [],
-  "geckoai_sincronizado_em": "2026-10-30T19:58:35.863Z"
+  "geckoai_sincronizado_em": "2026-11-28T18:22:39.496Z"
 }
