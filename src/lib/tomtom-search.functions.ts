@@ -99,9 +99,11 @@ export const searchTomTomBusinesses = createServerFn({ method: "POST" }).inputVa
     }
     const payload = await response.json() as { results?: TomTomItem[]; summary?: { totalResults?: number; numResults?: number; offset?: number } };
     const query = [data.term || data.category, data.city, data.state].filter(Boolean).join(" ");
-    const businesses: Business[] = (payload.results ?? []).flatMap((item): Business[] => {
+    let validationDiscarded = 0;
+    const rawResults = payload.results ?? [];
+    const businesses: Business[] = rawResults.flatMap((item): Business[] => {
       const p = item.position, poi = item.poi, address = item.address;
-      if (!item.id || !poi?.name || !p || typeof p.lat !== "number" || typeof p.lon !== "number") return [];
+      if (!item.id || !poi?.name || !p || typeof p.lat !== "number" || typeof p.lon !== "number") { validationDiscarded += 1; return []; }
       const base = { id: item.id, externalId: item.id, placeId: item.id, source: "TomTom", sourceUrl: null, mapsUrl: null, name: poi.name, category: poi.categories?.[0] ?? data.category, street: address?.streetName ?? null, houseNumber: address?.streetNumber ?? null, neighborhood: address?.municipalitySubdivision ?? null, city: address?.municipality ?? null, state: address?.countrySubdivision ?? null, postalCode: address?.postalCode ?? null, address: address?.freeformAddress ?? null, phone: poi.phone ?? null, website: classifyWebsite(poi.url).website, socialUrl: classifyWebsite(poi.url).socialUrl, instagram: classifyWebsite(poi.url).instagram, country: (address?.countryCode?.toUpperCase() ?? data.country ?? null) as Business["country"], email: null, openingHours: null, latitude: p.lat, longitude: p.lon, rating: null, reviews: null, photoRefs: [], photoAttributions: [] };
       const { score, factors } = scoreBusiness(base);
       return [{ ...base, score, scoreFactors: factors }];
@@ -111,7 +113,7 @@ export const searchTomTomBusinesses = createServerFn({ method: "POST" }).inputVa
     const summary = payload.summary;
     const page = getTomTomPageProgress(summary, Number(data.pageToken ?? 0), payload.results?.length ?? 0);
     const { offset, numResults: pageCount, totalResults, nextOffset, hasMore } = page;
-    return { ok: true, outcome: { businesses, total: totalResults, truncated: hasMore, cached: false, areaLabel: [data.city, data.state, data.country].filter(Boolean).join(" · "), nextPageToken: hasMore ? String(nextOffset) : null, coverage: { queries: 1, requests: 1, rawResults: pageCount, duplicatesRemoved: 0, areasSearched: [query], pendingAreas: 0, hasMoreAreas: false, notes: ["Resultados de pontos de interesse fornecidos pelo TomTom."] } } };
+    return { ok: true, outcome: { businesses, total: totalResults, truncated: hasMore, cached: false, areaLabel: [data.city, data.state, data.country].filter(Boolean).join(" · "), nextPageToken: hasMore ? String(nextOffset) : null, coverage: { queries: 1, requests: 1, rawResults: rawResults.length, validationDiscarded, outsideRadiusRemoved: 0, duplicatesRemoved: 0, areasSearched: [query], pendingAreas: 0, hasMoreAreas: false, notes: ["Resultados de pontos de interesse fornecidos pelo TomTom."] } } };
   } catch (error) {
     const e = error as Error;
     if (e.name === "TimeoutError" || e.name === "AbortError") return { ok: false, code: "timeout", message: "A consulta ao TomTom demorou mais que o esperado." };

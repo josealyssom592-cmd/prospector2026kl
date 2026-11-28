@@ -55,11 +55,15 @@ export type BatchSaveResult = {
   failed: { id: string; name: string }[];
 };
 
-/** Chave de deduplicação: Place ID quando existir; senão nome + endereço + cidade + telefone. */
+/** Identidade conservadora: IDs estáveis primeiro; fallback por telefone, site e nome+endereço. */
 export function dedupeKey(b: Business) {
-  const place = b.placeId || b.externalId || b.id;
-  if (place) return `place:${place}`;
-  return `mix:${[b.name, b.address, b.city, b.phone].map((v) => (v ?? "").toLowerCase().trim()).join("|")}`;
+  const normalize = (value: string | null | undefined) => (value ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const stableId = b.placeId || b.externalId;
+  if (stableId) return `id:${stableId}`;
+  if (b.phone && normalize(b.phone)) return `phone:${normalize(b.phone)}`;
+  if (b.website && normalize(b.website)) return `site:${normalize(b.website)}`;
+  if (b.name && b.address) return `name-address:${normalize(b.name)}|${normalize(b.address)}`;
+  return `record:${b.id}`;
 }
 
 
@@ -288,22 +292,22 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
     const legacyQuick = typeof window !== "undefined" && window.location.pathname === "/rapido";
     const savedLeads = typeof window !== "undefined" ? parsePersisted(window.localStorage.getItem(STORAGE_KEY)).leads : state.leads;
     const normalizeIdentity = (value: string | null | undefined) => (value ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
-    const savedKeys = new Set(savedLeads.flatMap((lead) => [lead.placeId || lead.externalId ? `id:${lead.placeId || lead.externalId}` : "", lead.phone ? `phone:${normalizeIdentity(lead.phone)}` : "", lead.website ? `site:${normalizeIdentity(lead.website)}` : "", lead.name && lead.address ? `name-address:${normalizeIdentity(lead.name)}|${normalizeIdentity(lead.address)}` : ""].filter(Boolean)));
+    const savedKeys = new Set(savedLeads.map(dedupeKey));
     const seenKeys = new Set<string>();
     let savedLeadsRemoved = 0;
     let searchDuplicatesRemoved = 0;
     const fresh = result.outcome.businesses.filter((b) => {
-      const keys = [b.placeId || b.externalId ? `id:${b.placeId || b.externalId}` : "", b.phone ? `phone:${normalizeIdentity(b.phone)}` : "", b.website ? `site:${normalizeIdentity(b.website)}` : "", b.name && b.address ? `name-address:${normalizeIdentity(b.name)}|${normalizeIdentity(b.address)}` : ""].filter(Boolean);
-      const alreadySaved = keys.some((key) => savedKeys.has(key)) || (legacyQuick ? isContacted(b, contactedSet) : isEstablishmentContacted(b, contactedSet));
+      const key = dedupeKey(b);
+      const alreadySaved = savedKeys.has(key) || (legacyQuick ? isContacted(b, contactedSet) : isEstablishmentContacted(b, contactedSet));
       if (alreadySaved) {
         savedLeadsRemoved += 1;
         return false;
       }
-      if (keys.some((key) => seenKeys.has(key))) {
+      if (seenKeys.has(key)) {
         searchDuplicatesRemoved += 1;
         return false;
       }
-      keys.forEach((key) => seenKeys.add(key));
+      seenKeys.add(key);
       return true;
     });
     const hidden = result.outcome.businesses.length - fresh.length;
@@ -348,8 +352,8 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
     // O token avança pelo total informado pela fonte, evitando repetir a mesma página.
     if (fresh.length === 0 && outcome.nextPageToken) {
       await runSearchRef.current({ ...criteria, pageToken: outcome.nextPageToken }, true, fill + 1);
-    } else if (hidden > 0 && outcome.nextPageToken && fill < 3) {
-      // Reposição adicional limitada para não esconder oportunidades atrás de leads já salvos.
+    } else if (hidden > 0 && outcome.nextPageToken) {
+      // Continua em páginas subsequentes enquanto a fonte indicar resultados disponíveis.
       await runSearchRef.current({ ...criteria, pageToken: outcome.nextPageToken }, true, fill + 1);
     }
     if (append) return;
