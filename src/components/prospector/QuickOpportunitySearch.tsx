@@ -33,7 +33,8 @@ export function QuickOpportunitySearch({ filters, onFiltersChange }: { filters: 
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState("");
   const busy = running || search.status === "loading" || loadingMore;
-  const valid = categories.length > 0 && !!city.trim() && (country !== "BR" && country !== "US" || !!state);
+  // A city is optional: a region-only search is a valid quick-search area.
+  const valid = categories.length > 0 && (!!city.trim() || !!state.trim());
   const reset = () => {
     setCategories([]); setCity(""); setNeighborhood(""); setState(country === "BR" ? "SP" : country === "US" ? "FL" : "");
     onFiltersChange({ onlyNoSite: true, onlyPhone: false, highPotential: false, minScore: 0 });
