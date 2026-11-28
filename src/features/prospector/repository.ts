@@ -43,14 +43,16 @@ export const TomTomPhotoProvider: PhotoProvider = {
   photosFor: async () => [],
 };
 
-export const MapboxProvider: MapProvider = {
-  sourceName: "Mapbox",
-  browserKey: import.meta.env["VITE_MAPBOX_PUBLIC_TOKEN"] as string | undefined,
-  configured: !!import.meta.env["VITE_MAPBOX_PUBLIC_TOKEN"],
+// O SDK de mapas exige uma chave pública, restrita ao domínio no painel TomTom.
+// A chave TOMTOM_API_KEY continua exclusivamente no servidor para a Search API.
+export const TomTomMapProvider: MapProvider = {
+  sourceName: "TomTom",
+  browserKey: import.meta.env["VITE_TOMTOM_MAP_KEY"] as string | undefined,
+  configured: !!import.meta.env["VITE_TOMTOM_MAP_KEY"],
 };
 
 export const businessSearchRepository = TomTomBusinessSearchRepository;
 export const placeDetailsRepository = TomTomDetailsRepository;
 export const photoProvider = TomTomPhotoProvider;
-export const mapProvider = MapboxProvider;
+export const mapProvider = TomTomMapProvider;
 export type { SearchOutcome, SearchResult };

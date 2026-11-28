@@ -1,39 +1,103 @@
 import { useEffect, useRef, useState } from "react";
-import "leaflet/dist/leaflet.css";
+import "@tomtom-international/web-sdk-maps/dist/maps.css";
 import type { Business } from "@/types";
-import type { Map as LeafletMap, Marker } from "leaflet";
 
 /** Limite de marcadores renderizados para manter o mapa fluido. */
 const MAX_MARKERS = 60;
-const MAPBOX_TOKEN = import.meta.env["VITE_MAPBOX_PUBLIC_TOKEN"] as string | undefined;
+const TOMTOM_MAP_KEY = import.meta.env["VITE_TOMTOM_MAP_KEY"] as string | undefined;
+const DEFAULT_CENTER: [number, number] = [-51.93, -14.24];
+const RADIUS_OPTIONS = [1, 5, 10, 25] as const;
+
+type MapInstance = {
+  remove: () => void;
+  on: (event: "load", listener: () => void) => void;
+  isStyleLoaded: () => boolean;
+  getSource: (id: string) => { setData: (data: GeoJSON.Feature<GeoJSON.Polygon>) => void } | undefined;
+  addSource: (id: string, source: { type: "geojson"; data: GeoJSON.Feature<GeoJSON.Polygon> }) => void;
+  getLayer: (id: string) => unknown;
+  addLayer: (layer: Record<string, unknown>) => void;
+  fitBounds: (bounds: [[number, number], [number, number]], options: { padding: number; maxZoom: number }) => void;
+  setCenter: (center: [number, number]) => void;
+  setZoom: (zoom: number) => void;
+};
+
+type MarkerInstance = { remove: () => void };
+
+function validBusinesses(businesses: Business[]) {
+  return businesses
+    .filter((business) => Number.isFinite(business.latitude) && Number.isFinite(business.longitude) && Math.abs(business.latitude) <= 90 && Math.abs(business.longitude) <= 180)
+    .slice(0, MAX_MARKERS);
+}
+
+function mapCenter(businesses: Business[]): [number, number] {
+  if (!businesses.length) return DEFAULT_CENTER;
+  return [
+    businesses.reduce((total, business) => total + business.longitude, 0) / businesses.length,
+    businesses.reduce((total, business) => total + business.latitude, 0) / businesses.length,
+  ];
+}
+
+function circleFeature(center: [number, number], radiusKm: number): GeoJSON.Feature<GeoJSON.Polygon> {
+  const points = 64;
+  const earthRadiusKm = 6371.0088;
+  const angularDistance = radiusKm / earthRadiusKm;
+  const latitude = (center[1] * Math.PI) / 180;
+  const longitude = (center[0] * Math.PI) / 180;
+  const ring: [number, number][] = [];
+
+  for (let index = 0; index <= points; index += 1) {
+    const bearing = (index * 2 * Math.PI) / points;
+    const pointLatitude = Math.asin(Math.sin(latitude) * Math.cos(angularDistance) + Math.cos(latitude) * Math.sin(angularDistance) * Math.cos(bearing));
+    const pointLongitude = longitude + Math.atan2(Math.sin(bearing) * Math.sin(angularDistance) * Math.cos(latitude), Math.cos(angularDistance) - Math.sin(latitude) * Math.sin(pointLatitude));
+    ring.push([(pointLongitude * 180) / Math.PI, (pointLatitude * 180) / Math.PI]);
+  }
+
+  return { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [ring] } };
+}
+
+function popupContent(business: Business) {
+  const content = document.createElement("div");
+  content.className = "min-w-44 p-1 font-sans";
+  const name = document.createElement("p");
+  name.className = "font-semibold text-slate-900";
+  name.textContent = business.name;
+  const address = document.createElement("p");
+  address.className = "mt-1 text-xs leading-relaxed text-slate-600";
+  address.textContent = business.address || [business.city, business.state, business.country].filter(Boolean).join(", ") || "Endereço não informado";
+  content.append(name, address);
+  return content;
+}
 
 export default function ResultsMap({ businesses, onSelect }: { businesses: Business[]; onSelect: (business: Business) => void }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const mapRef = useRef<LeafletMap | null>(null);
-  const markersRef = useRef<Marker[]>([]);
+  const mapRef = useRef<MapInstance | null>(null);
+  const markersRef = useRef<MarkerInstance[]>([]);
   const onSelectRef = useRef(onSelect);
+  const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [radiusKm, setRadiusKm] = useState<(typeof RADIUS_OPTIONS)[number]>(5);
   onSelectRef.current = onSelect;
 
   useEffect(() => {
     let alive = true;
-    let map: LeafletMap | null = null;
-    if (!MAPBOX_TOKEN) {
-      setError("Mapbox não está configurado. Adicione a chave pública do Mapbox para exibir o mapa.");
+    let map: MapInstance | null = null;
+    if (!TOMTOM_MAP_KEY) {
+      setError("O mapa TomTom não está disponível nesta visualização.");
       return;
     }
-    void import("leaflet").then((L) => {
+
+    void import("@tomtom-international/web-sdk-maps").then(({ default: tt }) => {
       if (!alive || !containerRef.current) return;
-      map = L.map(containerRef.current, { scrollWheelZoom: false, attributionControl: true }).setView([-14.24, -51.93], 4);
-      L.tileLayer(`https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/256/{z}/{x}/{y}?access_token=${encodeURIComponent(MAPBOX_TOKEN)}`, {
-        tileSize: 256,
-        maxZoom: 19,
-        attribution: '© <a href="https://www.mapbox.com/about/maps/">Mapbox</a> © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-      }).addTo(map);
-      markerLayer = L.layerGroup().addTo(map);
-      mapRef.current = map;
-      (map as LeafletMap & { __markers?: Marker[] }).__markers = [];
-    }).catch(() => alive && setError("Não foi possível carregar o mapa. Verifique sua conexão e tente novamente."));
+      map = tt.map({ key: TOMTOM_MAP_KEY, container: containerRef.current, center: DEFAULT_CENTER, zoom: 4, attributionControl: true, scrollZoom: false }) as unknown as MapInstance;
+      map.on("load", () => {
+        if (!alive || !map) return;
+        mapRef.current = map;
+        setReady(true);
+      });
+    }).catch(() => {
+      if (alive) setError("Não foi possível carregar o mapa TomTom. Verifique sua conexão e tente novamente.");
+    });
+
     return () => {
       alive = false;
       map?.remove();
@@ -43,31 +107,59 @@ export default function ResultsMap({ businesses, onSelect }: { businesses: Busin
   }, []);
 
   useEffect(() => {
+    if (!ready || !mapRef.current) return;
     let alive = true;
-    void import("leaflet").then((L) => {
-      if (!alive || !mapRef.current) return;
+    const shown = validBusinesses(businesses);
+    const center = mapCenter(shown);
+
+    void import("@tomtom-international/web-sdk-maps").then(({ default: tt }) => {
+      const map = mapRef.current;
+      if (!alive || !map) return;
       for (const marker of markersRef.current) marker.remove();
       markersRef.current = [];
-      const shown = businesses.filter((b) => Number.isFinite(b.latitude) && Number.isFinite(b.longitude) && Math.abs(b.latitude) <= 90 && Math.abs(b.longitude) <= 180).slice(0, MAX_MARKERS);
-      const bounds: [number, number][] = [];
+
       for (const business of shown) {
-        const marker = L.marker([business.latitude, business.longitude], { title: business.name }).addTo(mapRef.current);
-        marker.on("click", () => onSelectRef.current(business));
+        const marker = new tt.Marker({ color: "#d4521f" }).setLngLat([business.longitude, business.latitude]).setPopup(new tt.Popup({ offset: 28 }).setDOMContent(popupContent(business))).addTo(map as never) as unknown as MarkerInstance & { getElement: () => HTMLElement };
+        marker.getElement().addEventListener("click", () => onSelectRef.current(business));
         markersRef.current.push(marker);
-        bounds.push([business.latitude, business.longitude]);
       }
-      if (bounds.length === 1) mapRef.current.setView(bounds[0], 14);
-      else if (bounds.length > 1) mapRef.current.fitBounds(bounds, { padding: [24, 24], maxZoom: 15 });
+
+      const circle = circleFeature(center, radiusKm);
+      const source = map.getSource("search-radius");
+      if (source) source.setData(circle);
+      else if (map.isStyleLoaded()) {
+        map.addSource("search-radius", { type: "geojson", data: circle });
+        map.addLayer({ id: "search-radius-fill", type: "fill", source: "search-radius", paint: { "fill-color": "#d4521f", "fill-opacity": 0.12 } });
+        map.addLayer({ id: "search-radius-line", type: "line", source: "search-radius", paint: { "line-color": "#b84015", "line-width": 2 } });
+      }
+
+      const onlyBusiness = shown[0];
+      if (shown.length === 1 && onlyBusiness) {
+        map.setCenter([onlyBusiness.longitude, onlyBusiness.latitude]);
+        map.setZoom(14);
+      } else if (shown.length > 1) {
+        const longitudes = shown.map((business) => business.longitude);
+        const latitudes = shown.map((business) => business.latitude);
+        map.fitBounds([[Math.min(...longitudes), Math.min(...latitudes)], [Math.max(...longitudes), Math.max(...latitudes)]], { padding: 48, maxZoom: 15 });
+      }
     });
+
     return () => { alive = false; };
-  }, [businesses]);
+  }, [businesses, radiusKm, ready]);
 
   if (error) return <div className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-xs text-muted-foreground">{error}</div>;
   return (
     <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-sm">
-      <div className="flex items-center justify-between border-b border-border bg-card px-4 py-3"><div><p className="text-sm font-semibold text-foreground">Distribuição geográfica</p><p className="text-xs text-muted-foreground">Empresas localizadas nos resultados atuais</p></div><span className="rounded-full bg-primary/8 px-2.5 py-1 text-[11px] font-semibold text-primary">Mapa</span></div>
-      <div ref={containerRef} className="h-[320px] w-full" role="application" aria-label="Mapa dos resultados" />
-      <p className="border-t border-border bg-muted/40 px-3 py-1.5 text-[11px] text-muted-foreground">Mapa © Mapbox · exibindo até {MAX_MARKERS} marcadores</p>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-3">
+        <div><p className="text-sm font-semibold text-foreground">Distribuição geográfica</p><p className="text-xs text-muted-foreground">Empresas localizadas nos resultados atuais</p></div>
+        <label className="flex items-center gap-2 text-xs font-medium text-muted-foreground">Raio
+          <select className="rounded-md border border-input bg-background px-2 py-1 text-foreground" value={radiusKm} onChange={(event) => setRadiusKm(Number(event.target.value) as (typeof RADIUS_OPTIONS)[number])}>
+            {RADIUS_OPTIONS.map((radius) => <option key={radius} value={radius}>{radius} km</option>)}
+          </select>
+        </label>
+      </div>
+      <div ref={containerRef} className="h-[320px] w-full" role="application" aria-label="Mapa TomTom dos resultados" />
+      <p className="border-t border-border bg-muted/40 px-3 py-1.5 text-[11px] text-muted-foreground">Mapa TomTom · exibindo até {MAX_MARKERS} marcadores · círculo de {radiusKm} km</p>
     </div>
   );
 }
