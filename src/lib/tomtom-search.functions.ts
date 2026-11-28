@@ -4,7 +4,7 @@ import { scoreBusiness } from "@/features/prospector/scoring";
 import { classifyWebsite } from "@/features/prospector/website";
 import type { Business, SearchOutcome } from "@/types";
 
-const inputSchema = z.object({ country: z.string().trim().length(2).optional(), category: z.string().trim().min(1).max(100), city: z.string().trim().max(120).optional(), state: z.string().trim().max(120).optional(), term: z.string().trim().max(120).optional(), limit: z.number().int().min(5).max(100).optional() });
+const inputSchema = z.object({ country: z.string().trim().length(2).optional(), category: z.string().trim().min(1).max(100), city: z.string().trim().max(120).optional(), state: z.string().trim().max(120).optional(), term: z.string().trim().max(120).optional(), limit: z.number().int().min(5).max(100).optional(), pageToken: z.string().regex(/^\d+$/).optional() });
 type Result = { ok: true; outcome: SearchOutcome } | { ok: false; code: "config" | "permissao" | "rate-limit" | "timeout" | "rede" | "vazio" | "local"; message: string; detail?: string };
 type TomTomItem = { id?: string; poi?: { name?: string; phone?: string; url?: string; categories?: string[] }; address?: { freeformAddress?: string; streetName?: string; streetNumber?: string; municipality?: string; countryCode?: string; country?: string; postalCode?: string; municipalitySubdivision?: string; countrySubdivision?: string }; position?: { lat?: number; lon?: number }; score?: number };
 type TomTomError = { detailedError?: { code?: string; message?: string }; error?: { code?: string; message?: string }; message?: string };
@@ -29,7 +29,7 @@ function logTomTomFailure(operation: "search" | "details", status: number, detai
 
 export function buildTomTomSearchUrl(data: z.infer<typeof inputSchema>, key: string): string {
   const query = [data.term || data.category, data.city, data.state].filter(Boolean).join(" ");
-  const params = new URLSearchParams({ key, limit: String(data.limit ?? 20), language: "en-US" });
+  const params = new URLSearchParams({ key, limit: String(data.limit ?? 100), ofs: data.pageToken ?? "0", language: "en-US" });
   if (data.country) params.set("countrySet", data.country.toUpperCase());
   return `${TOMTOM_POI_SEARCH_ENDPOINT}/${encodeURIComponent(query)}.json?${params}`;
 }
@@ -88,7 +88,7 @@ export const searchTomTomBusinesses = createServerFn({ method: "POST" }).inputVa
       if (response.status === 429) return { ok: false, code: "rate-limit", message: "Limite de consultas do TomTom atingido. Aguarde e tente novamente.", detail };
       return { ok: false, code: "rede", message: response.status >= 500 ? "O TomTom está indisponível no momento. Tente novamente." : "O TomTom não concluiu a consulta.", detail };
     }
-    const payload = await response.json() as { results?: TomTomItem[] };
+    const payload = await response.json() as { results?: TomTomItem[]; totalResults?: number; numResults?: number; offset?: number };
     const query = [data.term || data.category, data.city, data.state].filter(Boolean).join(" ");
     const businesses: Business[] = (payload.results ?? []).flatMap((item): Business[] => {
       const p = item.position, poi = item.poi, address = item.address;
@@ -97,8 +97,13 @@ export const searchTomTomBusinesses = createServerFn({ method: "POST" }).inputVa
       const { score, factors } = scoreBusiness(base);
       return [{ ...base, score, scoreFactors: factors }];
     });
-    if (!businesses.length) return { ok: false, code: "vazio", message: "Nenhum estabelecimento encontrado para essa busca." };
-    return { ok: true, outcome: { businesses, total: businesses.length, truncated: false, cached: false, areaLabel: [data.city, data.state, data.country].filter(Boolean).join(" · "), nextPageToken: null, coverage: { queries: 1, requests: 1, rawResults: payload.results?.length ?? 0, duplicatesRemoved: 0, areasSearched: [query], pendingAreas: 0, hasMoreAreas: false, notes: ["Resultados de pontos de interesse fornecidos pelo TomTom."] } } };
+    const offset = payload.offset ?? Number(data.pageToken ?? 0);
+    const pageCount = payload.numResults ?? payload.results?.length ?? 0;
+    const totalResults = payload.totalResults ?? offset + pageCount;
+    const nextOffset = offset + pageCount;
+    const hasMore = pageCount > 0 && nextOffset < totalResults;
+    if (!businesses.length && !hasMore) return { ok: false, code: "vazio", message: "Nenhum estabelecimento encontrado para essa busca." };
+    return { ok: true, outcome: { businesses, total: totalResults, truncated: hasMore, cached: false, areaLabel: [data.city, data.state, data.country].filter(Boolean).join(" · "), nextPageToken: hasMore ? String(nextOffset) : null, coverage: { queries: 1, requests: 1, rawResults: pageCount, duplicatesRemoved: 0, areasSearched: [query], pendingAreas: 0, hasMoreAreas: false, notes: ["Resultados de pontos de interesse fornecidos pelo TomTom."] } } };
   } catch (error) {
     const e = error as Error;
     if (e.name === "TimeoutError" || e.name === "AbortError") return { ok: false, code: "timeout", message: "A consulta ao TomTom demorou mais que o esperado." };

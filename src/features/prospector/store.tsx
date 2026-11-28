@@ -283,10 +283,19 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    // Empresas já abordadas nunca reaparecem em novas pesquisas (todos os países).
+    // Exclui leads já salvos (inclusive os que não estão visíveis) e resultados repetidos.
     const contactedSet = readContacted();
     const legacyQuick = typeof window !== "undefined" && window.location.pathname === "/rapido";
-    const fresh = result.outcome.businesses.filter((b) => !(legacyQuick ? isContacted(b, contactedSet) : isEstablishmentContacted(b, contactedSet)));
+    const savedLeads = typeof window !== "undefined" ? parsePersisted(window.localStorage.getItem(STORAGE_KEY)).leads : state.leads;
+    const normalizeIdentity = (value: string | null | undefined) => (value ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    const savedKeys = new Set(savedLeads.flatMap((lead) => [lead.placeId || lead.externalId ? `id:${lead.placeId || lead.externalId}` : "", lead.phone ? `phone:${normalizeIdentity(lead.phone)}` : "", lead.website ? `site:${normalizeIdentity(lead.website)}` : "", lead.name && lead.address ? `name-address:${normalizeIdentity(lead.name)}|${normalizeIdentity(lead.address)}` : ""].filter(Boolean)));
+    const seenKeys = new Set<string>();
+    const fresh = result.outcome.businesses.filter((b) => {
+      const keys = [b.placeId || b.externalId ? `id:${b.placeId || b.externalId}` : "", b.phone ? `phone:${normalizeIdentity(b.phone)}` : "", b.website ? `site:${normalizeIdentity(b.website)}` : "", b.name && b.address ? `name-address:${normalizeIdentity(b.name)}|${normalizeIdentity(b.address)}` : ""].filter(Boolean);
+      if (keys.some((key) => savedKeys.has(key) || seenKeys.has(key)) || (legacyQuick ? isContacted(b, contactedSet) : isEstablishmentContacted(b, contactedSet))) return false;
+      keys.forEach((key) => seenKeys.add(key));
+      return true;
+    });
     const hidden = result.outcome.businesses.length - fresh.length;
     const outcome = {
       ...result.outcome,
