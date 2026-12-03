@@ -45,6 +45,16 @@ describe("paginação oficial da Search API v2", () => {
     expect(getTomTomPageProgress({ totalResults: 245, numResults: 45, offset: 200 }, 200, 45).hasMore).toBe(false);
   });
 
+  it("para no teto de offset da Search API em vez de pedir uma página recusada", () => {
+    expect(getTomTomPageProgress({ totalResults: 5000, numResults: 100, offset: 1800 }, 1800, 100).hasMore).toBe(true);
+    expect(getTomTomPageProgress({ totalResults: 5000, numResults: 100, offset: 1900 }, 1900, 100).hasMore).toBe(false);
+  });
+
+  it("usa o offset do cursor verificado na URL", () => {
+    const url = new URL(buildTomTomSearchUrl({ category: "barbearia", city: "Londrina", country: "BR", offset: 200 }, "k"));
+    expect(url.searchParams.get("ofs")).toBe("200");
+  });
+
   it("não repete indefinidamente página vazia e recorre aos dados recebidos quando summary falta", () => {
     expect(getTomTomPageProgress({ totalResults: 10, numResults: 0, offset: 10 }, 10, 0).hasMore).toBe(false);
     expect(getTomTomPageProgress(undefined, 20, 5)).toEqual({ offset: 20, numResults: 5, totalResults: 25, nextOffset: 25, hasMore: false });

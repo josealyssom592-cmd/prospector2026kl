@@ -20,6 +20,8 @@ async function tomTomSearch(criteria: SearchCriteria): Promise<SearchResult> {
     } });
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
+    // A sessão é verificada no servidor (requireSupabaseAuth); sem ela a busca não é executada.
+    if (/unauthorized/i.test(detail)) return { ok: false, code: "auth", message: "Entre na sua conta para pesquisar empresas.", detail };
     return { ok: false, code: "rede", message: "Não foi possível iniciar a busca. Tente novamente.", detail };
   }
 }
@@ -36,7 +38,8 @@ export const TomTomBusinessSearchRepository: BusinessSearchRepository = {
 
 export const TomTomDetailsRepository: PlaceDetailsRepository = {
   sourceName: "TomTom",
-  detailsFor: (business) => getTomTomPlaceDetails({ data: { placeId: business.placeId } }),
+  // Sem sessão o servidor recusa; os detalhes são opcionais e não devem quebrar a tela.
+  detailsFor: (business) => getTomTomPlaceDetails({ data: { placeId: business.placeId } }).catch(() => ({ ok: false as const, code: "auth" as const, message: "Entre na sua conta para ver os detalhes." })),
 };
 
 export const TomTomPhotoProvider: PhotoProvider = {

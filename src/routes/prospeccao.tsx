@@ -70,7 +70,9 @@ const errorHints: Record<string, string> = {
   rede: "Não foi possível realizar a busca. Verifique sua conexão.",
   local: "Revise a localização informada para realizar a busca.",
   config: "A chave do provedor de busca não está configurada ou é inválida.",
-  limite: "Limite mensal de buscas atingido. Aumente o limite em Configurações para continuar.",
+  limite: "Limite de pesquisas atingido. Aguarde um minuto e tente novamente.",
+  auth: "Entre na sua conta para pesquisar empresas.",
+  cursor: "A continuação desta pesquisa expirou. Faça a pesquisa novamente.",
   permissao: "A chave não tem permissão para usar a API Search do TomTom.",
 };
 
@@ -384,7 +386,7 @@ function Prospeccao() {
         title="Prospecção"
         subtitle="Encontre empresas reais e identifique oportunidades comerciais."
       />
-      {isUS ? <InternationalAccess /> : null}
+      <InternationalAccess international={isUS} />
 
       <datalist id="cidades-eua">
         {US_CITY_SUGGESTIONS.map((c) => (

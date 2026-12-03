@@ -1,7 +1,7 @@
 import { toast } from "sonner";
 import { withRequestTimeout } from "./request-timeout";
-import { updateContinuations } from "./continuation";
-import { isEstablishmentContacted } from "./establishment-identity";
+import { shouldAutoContinue, updateContinuations } from "./continuation";
+import { establishmentKeySet, establishmentKeys, findSavedDuplicate, hasEstablishment, isEstablishmentContacted } from "./establishment-identity";
 import { isContacted, readContacted, registerContacted } from "./contacted";
 import {
   createContext,
@@ -15,7 +15,7 @@ import {
 } from "react";
 import { businessSearchRepository } from "./repository";
 
-type SearchErrorCode = "vazio" | "amplo" | "timeout" | "rate-limit" | "rede" | "local" | "config" | "permissao" | "limite";
+type SearchErrorCode = "vazio" | "amplo" | "timeout" | "rate-limit" | "rede" | "local" | "config" | "permissao" | "limite" | "auth" | "cursor";
 
 import type {
   Activity,
@@ -55,15 +55,12 @@ export type BatchSaveResult = {
   failed: { id: string; name: string }[];
 };
 
-/** Identidade conservadora: IDs estáveis primeiro; fallback por telefone, site e nome+endereço. */
+/**
+ * Chave principal de uma empresa (seleção, listas). Para saber se já está salva use
+ * `findSavedDuplicate`/`establishmentKeySet`, que comparam todas as identidades.
+ */
 export function dedupeKey(b: Business) {
-  const normalize = (value: string | null | undefined) => (value ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  const stableId = b.placeId || b.externalId;
-  if (stableId) return `id:${stableId}`;
-  if (b.phone && normalize(b.phone)) return `phone:${normalize(b.phone)}`;
-  if (b.website && normalize(b.website)) return `site:${normalize(b.website)}`;
-  if (b.name && b.address) return `name-address:${normalize(b.name)}|${normalize(b.address)}`;
-  return `record:${b.id}`;
+  return establishmentKeys(b)[0] ?? `record:${b.id}`;
 }
 
 
@@ -291,23 +288,21 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
     const contactedSet = readContacted();
     const legacyQuick = typeof window !== "undefined" && window.location.pathname === "/rapido";
     const savedLeads = typeof window !== "undefined" ? parsePersisted(window.localStorage.getItem(STORAGE_KEY)).leads : state.leads;
-    const normalizeIdentity = (value: string | null | undefined) => (value ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
-    const savedKeys = new Set(savedLeads.map(dedupeKey));
+    const savedKeys = establishmentKeySet(savedLeads);
     const seenKeys = new Set<string>();
     let savedLeadsRemoved = 0;
     let searchDuplicatesRemoved = 0;
     const fresh = result.outcome.businesses.filter((b) => {
-      const key = dedupeKey(b);
-      const alreadySaved = savedKeys.has(key) || (legacyQuick ? isContacted(b, contactedSet) : isEstablishmentContacted(b, contactedSet));
+      const alreadySaved = hasEstablishment(savedKeys, b) || (legacyQuick ? isContacted(b, contactedSet) : isEstablishmentContacted(b, contactedSet));
       if (alreadySaved) {
         savedLeadsRemoved += 1;
         return false;
       }
-      if (seenKeys.has(key)) {
+      if (hasEstablishment(seenKeys, b)) {
         searchDuplicatesRemoved += 1;
         return false;
       }
-      seenKeys.add(key);
+      for (const key of establishmentKeys(b)) seenKeys.add(key);
       return true;
     });
     const hidden = result.outcome.businesses.length - fresh.length;
@@ -348,13 +343,11 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
       };
     });
 
-    // Continue automaticamente por páginas vazias ou preenchidas somente por leads salvos.
-    // O token avança pelo total informado pela fonte, evitando repetir a mesma página.
-    if (fresh.length === 0 && outcome.nextPageToken) {
-      await runSearchRef.current({ ...criteria, pageToken: outcome.nextPageToken }, true, fill + 1);
-    } else if (hidden > 0 && outcome.nextPageToken) {
-      // Continua em páginas subsequentes enquanto a fonte indicar resultados disponíveis.
-      await runSearchRef.current({ ...criteria, pageToken: outcome.nextPageToken }, true, fill + 1);
+    // Continua automaticamente só quando a página não trouxe nenhuma empresa nova,
+    // com teto de páginas para não gerar rajadas de chamadas pagas. O restante
+    // fica disponível no botão/rolagem "carregar mais" (mesma pesquisa, sem nova unidade).
+    if (shouldAutoContinue(fresh.length, outcome.nextPageToken, fill)) {
+      await runSearchRef.current({ ...criteria, pageToken: outcome.nextPageToken! }, true, fill + 1);
     }
     if (append) return;
     setState((prev) => ({
@@ -381,11 +374,14 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
 
   runSearchRef.current = runSearch;
 
+  // Trava síncrona: rolagem infinita e botão não podem pedir a mesma página ao mesmo tempo.
+  const loadMoreInFlight = useRef(false);
   const loadMore = useCallback(async () => {
     const next = continuationQueue.current[0];
-    if (!next || loadingMore) return;
-    await runSearch(next, true);
-  }, [search.outcome, search.criteria, loadingMore, runSearch]);
+    if (!next || loadMoreInFlight.current) return;
+    loadMoreInFlight.current = true;
+    try { await runSearch(next, true); } finally { loadMoreInFlight.current = false; }
+  }, [runSearch]);
 
 
   const value = useMemo<Store>(() => {
@@ -454,19 +450,18 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
       saveSelected: (options) => {
         const status: LeadStatus = options?.status ?? "novo";
         const tag = options?.tag?.trim();
-        const existing = new Set(leads.map(dedupeKey));
+        const existing = establishmentKeySet(leads);
         const created: Lead[] = [];
         let duplicates = 0;
         const failed: { id: string; name: string }[] = [];
 
         for (const business of selection) {
           try {
-            const key = dedupeKey(business);
-            if (existing.has(key)) {
+            if (hasEstablishment(existing, business)) {
               duplicates += 1;
               continue;
             }
-            existing.add(key);
+            for (const key of establishmentKeys(business)) existing.add(key);
             created.push({
               ...business,
               status,
@@ -491,8 +486,8 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
         if (created.length) {
           // Uma única gravação em lote — sem requisições por empresa.
           setState((prev) => {
-            const known = new Set(prev.leads.map(dedupeKey));
-            const fresh = created.filter((l) => !known.has(dedupeKey(l)));
+            const known = establishmentKeySet(prev.leads);
+            const fresh = created.filter((l) => !hasEstablishment(known, l));
             return {
               ...prev,
               leads: [...fresh, ...prev.leads],
@@ -553,21 +548,24 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
           search.results.find((b) => b.id === id || b.placeId === id)
         );
       },
-      isSaved: (id) => leads.some((l) => l.id === id),
+      isSaved: (id) => leads.some((l) => l.id === id || l.placeId === id),
       sourceName: businessSearchRepository.sourceName,
       importLeads: (incoming) => {
-        const known = new Set(leads.map(dedupeKey));
+        const known = establishmentKeySet(leads);
         const fresh = incoming.filter(lead => {
-          const key = dedupeKey(lead);
-          if (known.has(key)) return false;
-          known.add(key); return true;
+          if (hasEstablishment(known, lead)) return false;
+          for (const key of establishmentKeys(lead)) known.add(key);
+          return true;
         });
         setState(prev => ({ ...prev, leads: [...fresh, ...prev.leads] }));
         return { created: fresh.length, duplicates: incoming.length - fresh.length };
       },
       saveLead: (business) => {
+        const duplicate = findSavedDuplicate(leads, business);
+        if (duplicate && duplicate.id !== business.id) toast.info(`“${duplicate.name}” já está na sua carteira.`);
         setState((prev) => {
-          if (prev.leads.some((l) => l.id === business.id)) return prev;
+          // Mesma empresa (ID da fonte ou nome + endereço) não entra duas vezes na carteira.
+          if (findSavedDuplicate(prev.leads, business)) return prev;
           const lead: Lead = {
             ...business,
             status: "novo",

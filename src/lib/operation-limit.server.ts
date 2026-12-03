@@ -3,12 +3,17 @@ import { operationSubjects } from "./operation-subjects";
 
 export type PublicOperation = "search" | "details" | "photos" | "translate" | "audit" | "usage";
 
-export async function enforceOperationLimit(operation: PublicOperation) {
+/**
+ * Reserva atômica no banco (janela de 60s por usuário e por origem).
+ * `verifiedUserId` deve vir somente de claims já verificados no servidor
+ * (requireSupabaseAuth); nunca de dados enviados pelo navegador.
+ */
+export async function enforceOperationLimit(operation: PublicOperation, verifiedUserId?: string) {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const request = getRequest();
   const authorization = request.headers.get("authorization");
-  let userId: string | undefined;
-  if (authorization) {
+  let userId: string | undefined = verifiedUserId;
+  if (!userId && authorization) {
     if (!authorization.startsWith("Bearer ") || authorization.length > 12000) throw new Error("Acesso inválido. Entre novamente.");
     const result = await supabaseAdmin.auth.getUser(authorization.slice(7));
     if (result.error || !result.data.user) throw new Error("Acesso expirado. Entre novamente.");

@@ -1,7 +1,15 @@
 import type { Business } from "@/types";
 import type { fingerprints } from "./contacted";
 type Identity = Parameters<typeof fingerprints>[0];
-const norm=(value:string|null|undefined)=>(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
+
+/** Remove acentos e pontuação, preservando letras e números (o número da rua distingue filiais). */
+export const norm=(value:string|null|undefined)=>(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
+
+/**
+ * Identidades de um estabelecimento: ID da fonte e nome + endereço completo.
+ * Telefone e site NÃO identificam sozinhos: redes compartilham central e domínio,
+ * e unir por eles esconderia filiais diferentes.
+ */
 export function establishmentKeys(b: Identity) {
   const id=b.placeId||b.externalId||b.id;
   const keys=id?[`id:${id}`]:[];
@@ -11,3 +19,17 @@ export function establishmentKeys(b: Identity) {
 }
 export function isEstablishmentContacted(b: Identity, marks:Set<string>) { return establishmentKeys(b).some(key=>marks.has(key)); }
 export function sameEstablishment(a: Business,b: Business) { return establishmentKeys(a).some(key=>establishmentKeys(b).includes(key)); }
+
+/** Conjunto com todas as identidades de uma lista (para checagens em lote). */
+export function establishmentKeySet(list: readonly Identity[]) {
+  const keys=new Set<string>();
+  for(const item of list) for(const key of establishmentKeys(item)) keys.add(key);
+  return keys;
+}
+export function hasEstablishment(keys: Set<string>, b: Identity) { return establishmentKeys(b).some(key=>keys.has(key)); }
+
+/** Lead já salvo que representa a mesma empresa, se houver. */
+export function findSavedDuplicate<T extends Identity>(leads: readonly T[], b: Identity): T | undefined {
+  const keys=establishmentKeys(b);
+  return leads.find(lead=>establishmentKeys(lead).some(key=>keys.includes(key)));
+}

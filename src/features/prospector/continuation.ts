@@ -10,3 +10,9 @@ export function updateContinuations(queue: SearchCriteria[], c: SearchCriteria, 
   const next=nextCriteria(c,outcome);
   return next?[...remaining,next]:remaining;
 }
+/** Máximo de páginas buscadas automaticamente após uma página sem empresas novas. */
+export const MAX_AUTO_FILL_PAGES = 2;
+/** Decide se a busca deve buscar a próxima página sozinha (página sem novidades, com teto). */
+export function shouldAutoContinue(freshCount: number, nextPageToken: string | null | undefined, fill: number) {
+  return freshCount === 0 && !!nextPageToken && fill < MAX_AUTO_FILL_PAGES;
+}
