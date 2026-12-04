@@ -33,3 +33,27 @@ export function findSavedDuplicate<T extends Identity>(leads: readonly T[], b: I
   const keys=establishmentKeys(b);
   return leads.find(lead=>establishmentKeys(lead).some(key=>keys.includes(key)));
 }
+
+/**
+ * Junta uma nova página de resultados aos já exibidos sem repetir empresas.
+ * Compara pelas identidades do estabelecimento (ID da fonte ou nome + endereço
+ * completo), não só pelo ID: a mesma empresa pode voltar em outra página com
+ * outro ID, enquanto filiais com endereços diferentes continuam separadas.
+ */
+export function mergeResultPage<T extends Identity>(
+  previous: readonly T[],
+  page: readonly T[],
+): { results: T[]; added: number; duplicates: number } {
+  const keys = establishmentKeySet(previous);
+  const results = [...previous];
+  let duplicates = 0;
+  for (const item of page) {
+    if (hasEstablishment(keys, item)) {
+      duplicates += 1;
+      continue;
+    }
+    for (const key of establishmentKeys(item)) keys.add(key);
+    results.push(item);
+  }
+  return { results, added: results.length - previous.length, duplicates };
+}

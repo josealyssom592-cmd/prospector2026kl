@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { logicalKey, scopedKey } from "@/features/auth/user-storage";
 
 const record = z.object({ id: z.string().min(1) }).passthrough();
 const business = record.extend({ name: z.string().min(1), category: z.string(), latitude: z.number().finite(), longitude: z.number().finite(), score: z.number().finite(), scoreFactors: z.array(z.object({ label: z.string(), points: z.number() })), photoRefs: z.array(z.string()), photoAttributions: z.array(z.string()) }).passthrough();
@@ -8,6 +9,8 @@ const fixedKeys = new Set(["prospector:v1","prospector:templates:v1","prospector
 export const RECOVERY_KEY = "prospector:complete-recovery:v2";
 const RESTORED_KEY = "prospector:restored-preferences:v1";
 const allowed = (key: string) => fixedKeys.has(key) || /^prospector:country-preferences:v1:[0-9a-f-]{36}$/i.test(key);
+/** Ponto de recuperação da conta ativa (chave física no localStorage). */
+export const recoveryStorageKey = () => scopedKey(RECOVERY_KEY);
 export type CompleteBackup = { format: "prospector-backup-v2"; createdAt: string; entries: Record<string,string> };
 export function validateBackupEntry(key: string, value: string) {
   if (!allowed(key)) throw new Error("O backup contém dados fora do escopo do Prospector.");
@@ -19,9 +22,11 @@ export function validateBackupEntry(key: string, value: string) {
 export function createCompleteBackup(storage: Storage): CompleteBackup {
   const entries: Record<string,string> = {};
   for (let i=0;i<storage.length;i++) {
-    const key = storage.key(i);
-    if (!key || !allowed(key)) continue;
-    const raw = storage.getItem(key);
+    const physical = storage.key(i);
+    // O backup usa chaves lógicas e inclui somente os dados da conta ativa.
+    const key = physical ? logicalKey(physical) : null;
+    if (!physical || !key || !allowed(key)) continue;
+    const raw = storage.getItem(physical);
     if (raw === null) continue;
     validateBackupEntry(key,raw); entries[key]=raw;
   }
@@ -41,14 +46,15 @@ export function parseBackup(raw: string): CompleteBackup {
 export function restoreCompleteBackup(storage: Storage, backup: CompleteBackup) {
   for (const [key,value] of Object.entries(backup.entries)) validateBackupEntry(key,value);
   const before = createCompleteBackup(storage);
-  storage.setItem(RECOVERY_KEY, JSON.stringify(before)); // Fail before changes if recovery cannot be persisted.
+  storage.setItem(recoveryStorageKey(), JSON.stringify(before)); // Fail before changes if recovery cannot be persisted.
   const changed: string[] = [];
   const previous = new Map<string,string|null>();
   try {
     for (const [key,raw] of Object.entries(backup.entries)) {
-      previous.set(key,storage.getItem(key)); changed.push(key);
-      const value = key === "prospector:contacted:v1" ? JSON.stringify([...new Set([...JSON.parse(storage.getItem(key) ?? "[]"), ...JSON.parse(raw)])]) : raw;
-      storage.setItem(key,value);
+      const physical = scopedKey(key);
+      previous.set(physical,storage.getItem(physical)); changed.push(physical);
+      const value = key === "prospector:contacted:v1" ? JSON.stringify([...new Set([...JSON.parse(storage.getItem(physical) ?? "[]"), ...JSON.parse(raw)])]) : raw;
+      storage.setItem(physical,value);
     }
     const restored = Object.keys(backup.entries).filter((key)=>key.startsWith("prospector:country-preferences:v1"));
     previous.set(RESTORED_KEY, storage.getItem(RESTORED_KEY)); changed.push(RESTORED_KEY);

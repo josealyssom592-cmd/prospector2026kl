@@ -7,6 +7,7 @@ import { localizedPair, useLocalizedPairs } from "./localized-pairs";
 import { useProspectingPreferences } from "./preferences";
 import { countryPreference } from "./preference-model";
 import { isProspectCountry } from "@/data/countries";
+import { scopedKey } from "@/features/auth/user-storage";
 
 type SenderProfile = { personalName: string; companyName: string };
 
@@ -39,13 +40,17 @@ export const TEMPLATE_VARIABLES = [
 const KEY = "prospector:templates:v1";
 const empty: TemplatesState = { overrides: {}, custom: [] };
 let cache: TemplatesState | null = null;
+// O cache pertence à conta ativa: trocar de conta força nova leitura.
+let cacheFor: string | null = null;
 const listeners = new Set<() => void>();
 
 function read(): TemplatesState {
   if (typeof window === "undefined") return empty;
-  if (cache) return cache;
+  const key = scopedKey(KEY);
+  if (cache && cacheFor === key) return cache;
+  cacheFor = key;
   try {
-    const parsed = JSON.parse(window.localStorage.getItem(KEY) ?? "null");
+    const parsed = JSON.parse(window.localStorage.getItem(key) ?? "null");
     cache = {
       overrides: parsed?.overrides && typeof parsed.overrides === "object" ? parsed.overrides : {},
       custom: Array.isArray(parsed?.custom) ? parsed.custom : [],
@@ -58,7 +63,8 @@ function read(): TemplatesState {
 
 function write(next: TemplatesState) {
   cache = next;
-  window.localStorage.setItem(KEY, JSON.stringify(next));
+  cacheFor = scopedKey(KEY);
+  window.localStorage.setItem(cacheFor, JSON.stringify(next));
   listeners.forEach((l) => l());
 }
 

@@ -67,7 +67,7 @@ async function geocodeTomTomLocation(data: SearchInput, key: string) {
   }
 }
 
-export const getTomTomPlaceDetails = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator((data: unknown) => z.object({ placeId: z.string().trim().min(1).max(300) }).parse(data)).handler(async ({ data, context }) => {
+export const getTomTomPlaceDetails = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).validator((data: unknown) => z.object({ placeId: z.string().trim().min(1).max(300) }).parse(data)).handler(async ({ data, context }) => {
   const key = process.env["TOMTOM_API_KEY"]?.trim();
   if (!key) return { ok: false as const, code: "config" as const, message: "A busca global ainda não está configurada." };
   try {
@@ -89,7 +89,7 @@ export const getTomTomPlaceDetails = createServerFn({ method: "POST" }).middlewa
   } catch (error) { return { ok: false as const, code: "rede" as const, message: "Não foi possível consultar os detalhes no TomTom.", detail: error instanceof Error ? error.message : String(error) }; }
 });
 
-export const searchTomTomBusinesses = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).inputValidator((data: unknown) => inputSchema.parse(data)).handler(async ({ data, context }): Promise<Result> => {
+export const searchTomTomBusinesses = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).validator((data: unknown) => inputSchema.parse(data)).handler(async ({ data, context }): Promise<Result> => {
   const key = process.env["TOMTOM_API_KEY"]?.trim();
   if (!key) return { ok: false, code: "config", message: "A busca global ainda não está configurada.", detail: "TOMTOM_API_KEY ausente no ambiente do servidor." };
   const cursorSecret = process.env["SUPABASE_SERVICE_ROLE_KEY"]?.trim();

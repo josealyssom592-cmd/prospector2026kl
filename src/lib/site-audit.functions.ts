@@ -49,7 +49,7 @@ function textOf(re: RegExp, html: string) {
 }
 
 export const auditWebsite = createServerFn({ method: "POST" })
-  .inputValidator((data: { url: string }) => {
+  .validator((data: { url: string }) => {
     const raw = String(data?.url ?? "").trim();
     if (!raw || raw.length > 2048) throw new Error("Endereço vazio ou muito longo.");
     return { url: raw };

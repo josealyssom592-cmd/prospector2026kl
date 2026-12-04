@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import "@tomtom-international/web-sdk-maps/dist/maps.css";
 import type { Business } from "@/types";
+import { MAP_KEY_MISSING_MESSAGE, mapUnavailableReason } from "@/features/prospector/map-config";
 
 /** Limite de marcadores renderizados para manter o mapa fluido. */
 const MAX_MARKERS = 60;
-const TOMTOM_MAP_KEY = import.meta.env["VITE_TOMTOM_MAP_KEY"] as string | undefined;
+const TOMTOM_MAP_KEY = import.meta.env.VITE_TOMTOM_MAP_KEY;
+const MAP_UNAVAILABLE = mapUnavailableReason(TOMTOM_MAP_KEY);
 const DEFAULT_CENTER: [number, number] = [-51.93, -14.24];
 const RADIUS_OPTIONS = [1, 5, 10, 25] as const;
 
@@ -81,8 +83,8 @@ export default function ResultsMap({ businesses, onSelect }: { businesses: Busin
   useEffect(() => {
     let alive = true;
     let map: MapInstance | null = null;
-    if (!TOMTOM_MAP_KEY) {
-      setError("O mapa TomTom não está disponível nesta visualização.");
+    if (MAP_UNAVAILABLE || !TOMTOM_MAP_KEY) {
+      setError(MAP_UNAVAILABLE ?? MAP_KEY_MISSING_MESSAGE);
       return;
     }
 
@@ -147,7 +149,7 @@ export default function ResultsMap({ businesses, onSelect }: { businesses: Busin
     return () => { alive = false; };
   }, [businesses, radiusKm, ready]);
 
-  if (error) return <div className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-xs text-muted-foreground">{error}</div>;
+  if (error) return <div role="status" className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-xs text-muted-foreground">{error}</div>;
   return (
     <div className="overflow-hidden rounded-xl border border-border/80 bg-card shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border bg-card px-4 py-3">

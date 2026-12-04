@@ -1,7 +1,7 @@
 import { toast } from "sonner";
 import { withRequestTimeout } from "./request-timeout";
 import { shouldAutoContinue, updateContinuations } from "./continuation";
-import { establishmentKeySet, establishmentKeys, findSavedDuplicate, hasEstablishment, isEstablishmentContacted } from "./establishment-identity";
+import { establishmentKeySet, establishmentKeys, findSavedDuplicate, hasEstablishment, isEstablishmentContacted, mergeResultPage } from "./establishment-identity";
 import { isContacted, readContacted, registerContacted } from "./contacted";
 import {
   createContext,
@@ -29,6 +29,7 @@ import type {
   SearchCriteria,
   SearchOutcome,
 } from "@/types";
+import { scopedKey } from "@/features/auth/user-storage";
 
 const STORAGE_KEY = "prospector:v1";
 const CLIENT_TIMEOUT_MS = 90_000;
@@ -169,7 +170,7 @@ function parsePersisted(raw: string | null): Persisted {
 }
 function load(): Persisted {
   if (typeof window === "undefined") return emptyState;
-  return parsePersisted(window.localStorage.getItem(STORAGE_KEY));
+  return parsePersisted(window.localStorage.getItem(scopedKey(STORAGE_KEY)));
 }
 
 function todayISO() {
@@ -202,7 +203,7 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!hydrated) return;
-    try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { toast.error("Não foi possível salvar neste navegador. Exporte um backup antes de fechar a página."); }
+    try { window.localStorage.setItem(scopedKey(STORAGE_KEY), JSON.stringify(state)); } catch { toast.error("Não foi possível salvar neste navegador. Exporte um backup antes de fechar a página."); }
   }, [state, hydrated]);
 
   // Toda empresa abordada entra no registro permanente (nunca é removida dele).
@@ -287,7 +288,7 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
     // Exclui leads já salvos (inclusive os que não estão visíveis) e resultados repetidos.
     const contactedSet = readContacted();
     const legacyQuick = typeof window !== "undefined" && window.location.pathname === "/rapido";
-    const savedLeads = typeof window !== "undefined" ? parsePersisted(window.localStorage.getItem(STORAGE_KEY)).leads : state.leads;
+    const savedLeads = typeof window !== "undefined" ? parsePersisted(window.localStorage.getItem(scopedKey(STORAGE_KEY))).leads : state.leads;
     const savedKeys = establishmentKeySet(savedLeads);
     const seenKeys = new Set<string>();
     let savedLeadsRemoved = 0;
@@ -315,25 +316,36 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
     };
     continuationQueue.current = updateContinuations(continuationQueue.current, criteria, outcome);
     setSearch((prev) => {
-      const results = append ? [...prev.results, ...outcome.businesses] : outcome.businesses;
-      const seen = new Set<string>();
-      const unique = results.filter((b) => (seen.has(b.id) ? false : (seen.add(b.id), true)));
+      // Também entre páginas: a mesma empresa não aparece duas vezes (filiais seguem separadas).
+      const merged = mergeResultPage(append ? prev.results : [], outcome.businesses);
+      const unique = merged.results;
       const previousCoverage = append ? prev.outcome?.coverage : undefined;
-      const coverage = previousCoverage && outcome.coverage
+      // Repetições entre páginas entram na contagem de duplicados, não de novas empresas.
+      const pageCoverage =
+        outcome.coverage && merged.duplicates
+          ? {
+              ...outcome.coverage,
+              duplicatesRemoved: outcome.coverage.duplicatesRemoved + merged.duplicates,
+              searchDuplicatesRemoved:
+                (outcome.coverage.searchDuplicatesRemoved ?? 0) + merged.duplicates,
+              newBusinessesAdded: merged.added,
+            }
+          : outcome.coverage;
+      const coverage = previousCoverage && pageCoverage
         ? {
-            ...outcome.coverage,
-            queries: previousCoverage.queries + outcome.coverage.queries,
-            requests: previousCoverage.requests + outcome.coverage.requests,
-            rawResults: previousCoverage.rawResults + outcome.coverage.rawResults,
-            duplicatesRemoved: previousCoverage.duplicatesRemoved + outcome.coverage.duplicatesRemoved,
-            savedLeadsRemoved: (previousCoverage.savedLeadsRemoved ?? 0) + (outcome.coverage.savedLeadsRemoved ?? 0),
-            searchDuplicatesRemoved: (previousCoverage.searchDuplicatesRemoved ?? 0) + (outcome.coverage.searchDuplicatesRemoved ?? 0),
-            newBusinessesAdded: (previousCoverage.newBusinessesAdded ?? 0) + (outcome.coverage.newBusinessesAdded ?? 0),
-            outsideRadiusRemoved: (previousCoverage.outsideRadiusRemoved ?? 0) + (outcome.coverage.outsideRadiusRemoved ?? 0),
-            areasSearched: [...new Set([...(previousCoverage.areasSearched ?? []), ...(outcome.coverage.areasSearched ?? [])])],
-            notes: [...previousCoverage.notes, ...outcome.coverage.notes],
+            ...pageCoverage,
+            queries: previousCoverage.queries + pageCoverage.queries,
+            requests: previousCoverage.requests + pageCoverage.requests,
+            rawResults: previousCoverage.rawResults + pageCoverage.rawResults,
+            duplicatesRemoved: previousCoverage.duplicatesRemoved + pageCoverage.duplicatesRemoved,
+            savedLeadsRemoved: (previousCoverage.savedLeadsRemoved ?? 0) + (pageCoverage.savedLeadsRemoved ?? 0),
+            searchDuplicatesRemoved: (previousCoverage.searchDuplicatesRemoved ?? 0) + (pageCoverage.searchDuplicatesRemoved ?? 0),
+            newBusinessesAdded: (previousCoverage.newBusinessesAdded ?? 0) + (pageCoverage.newBusinessesAdded ?? 0),
+            outsideRadiusRemoved: (previousCoverage.outsideRadiusRemoved ?? 0) + (pageCoverage.outsideRadiusRemoved ?? 0),
+            areasSearched: [...new Set([...(previousCoverage.areasSearched ?? []), ...(pageCoverage.areasSearched ?? [])])],
+            notes: [...previousCoverage.notes, ...pageCoverage.notes],
           }
-        : outcome.coverage;
+        : pageCoverage;
       return {
         status: "success",
         results: unique,

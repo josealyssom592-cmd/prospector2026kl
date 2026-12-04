@@ -11,7 +11,7 @@ const LANG_NAMES = { "pt-PT": "European Portuguese (português de Portugal, natu
  * Recebe um lote e devolve as traduções na mesma ordem.
  */
 export const translateMessages = createServerFn({ method: "POST" })
-  .inputValidator((data) =>
+  .validator((data) =>
     z
       .object({
         lang: z.enum(["pt-PT", "es", "fr", "it", "en"]),

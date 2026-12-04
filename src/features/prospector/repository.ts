@@ -1,5 +1,6 @@
 import { getTomTomPlaceDetails, searchTomTomBusinesses } from "@/lib/tomtom-search.functions";
 import type { Business, SearchCriteria, SearchOutcome } from "@/types";
+import { isUnauthorizedError } from "@/features/auth/auth-core";
 
 type SearchResult = { ok: true; outcome: SearchOutcome } | { ok: false; code: string; message: string; detail?: string };
 
@@ -21,7 +22,7 @@ async function tomTomSearch(criteria: SearchCriteria): Promise<SearchResult> {
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error);
     // A sessão é verificada no servidor (requireSupabaseAuth); sem ela a busca não é executada.
-    if (/unauthorized/i.test(detail)) return { ok: false, code: "auth", message: "Entre na sua conta para pesquisar empresas.", detail };
+    if (isUnauthorizedError(detail)) return { ok: false, code: "auth", message: "Entre na sua conta para pesquisar empresas.", detail };
     return { ok: false, code: "rede", message: "Não foi possível iniciar a busca. Tente novamente.", detail };
   }
 }
@@ -51,8 +52,8 @@ export const TomTomPhotoProvider: PhotoProvider = {
 // A chave TOMTOM_API_KEY continua exclusivamente no servidor para a Search API.
 export const TomTomMapProvider: MapProvider = {
   sourceName: "TomTom",
-  browserKey: import.meta.env["VITE_TOMTOM_MAP_KEY"] as string | undefined,
-  configured: !!import.meta.env["VITE_TOMTOM_MAP_KEY"],
+  browserKey: import.meta.env.VITE_TOMTOM_MAP_KEY,
+  configured: !!import.meta.env.VITE_TOMTOM_MAP_KEY,
 };
 
 export const businessSearchRepository = TomTomBusinessSearchRepository;

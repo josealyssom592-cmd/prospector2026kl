@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { CheckSquare, Loader2, Mail, Map as MapIcon, Search, SlidersHorizontal, Zap } from "lucide-react";
+import { CheckSquare, Loader2, LogIn, Mail, Map as MapIcon, Search, SlidersHorizontal, Zap } from "lucide-react";
+import { useAuth } from "@/features/auth/AuthProvider";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -25,7 +26,6 @@ import { citiesOf, regionOfCity, regionsOf } from "@/data/geo";
 import { GeoCombobox } from "@/components/prospector/GeoCombobox";
 import { CategoryPicker } from "@/components/prospector/CategoryPicker";
 import { COUNTRY_CONFIG, isProspectCountry } from "@/data/countries";
-import { InternationalAccess } from "@/components/prospector/InternationalAccess";
 import { searchSelectedCategories } from "@/features/prospector/category-search";
 import { selectProspectingCountry, useProspectingPreferences, useCountryPreference, setCountryPreference } from "@/features/prospector/preferences";
 import { LanguagePicker } from "@/features/prospector/language";
@@ -241,6 +241,7 @@ function FilterFields(p: FilterProps) {
 
 
 function Prospeccao() {
+  const { signOut } = useAuth();
   const {
     search,
     runSearch,
@@ -386,7 +387,6 @@ function Prospeccao() {
         title="Prospecção"
         subtitle="Encontre empresas reais e identifique oportunidades comerciais."
       />
-      <InternationalAccess international={isUS} />
 
       <datalist id="cidades-eua">
         {US_CITY_SUGGESTIONS.map((c) => (
@@ -556,11 +556,15 @@ function Prospeccao() {
       {search.status === "error" && search.error ? (
         <EmptyState
           title="Não foi possível realizar a busca"
-          description={`${search.error.message || errorHints[search.error.code] || "Tente novamente."}${
-            import.meta.env.DEV && search.error.detail ? ` (detalhe técnico: ${search.error.detail})` : ""
-          }`}
+          description={search.error.message || errorHints[search.error.code] || "Tente novamente."}
           action={
-            search.criteria ? (
+            search.error.code === "auth" ? (
+              // Sessão ausente ou expirada: repetir a busca não resolve; é preciso entrar de novo.
+              <Button onClick={() => void signOut()}>
+                <LogIn className="size-4" aria-hidden />
+                Entrar novamente
+              </Button>
+            ) : search.error.code !== "cursor" && search.criteria ? (
               <Button variant="outline" onClick={() => { if (search.criteria) void runSearch(search.criteria); }}>
                 Tentar novamente
               </Button>

@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Loader2, Search } from "lucide-react";
-import { InternationalAccess } from "./InternationalAccess";
 import { COUNTRY_CONFIG } from "@/data/countries";
 import { CategoryPicker } from "./CategoryPicker";
 import { GeoCombobox } from "./GeoCombobox";
@@ -79,7 +78,6 @@ export function QuickOpportunitySearch({ filters, onFiltersChange }: { filters: 
   const actions = <><Button variant="outline" className="h-12 flex-1" onClick={reset} disabled={busy}>Limpar</Button><Button className="h-12 flex-1" onClick={() => void start()} disabled={!valid || busy}>{busy ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}Aplicar e buscar</Button></>;
 
   return <section className="space-y-4 border-y border-border py-5">
-    <InternationalAccess international={country !== "BR"} />
     <div className="flex items-center justify-between gap-3"><h2 className="text-base font-semibold">Modo rápido</h2><span className="text-xs text-muted-foreground">{categories.length} selecionada(s)</span></div>
     <Button variant="outline" onClick={() => setOpen(true)} className="h-12 w-full md:hidden">Categorias e filtros</Button>
     <div className="hidden md:block">{!open ? fields : null}<div className="mt-5 flex max-w-md gap-2">{actions}</div></div>

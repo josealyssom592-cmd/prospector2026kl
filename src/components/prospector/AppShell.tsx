@@ -7,6 +7,7 @@ import {
   Smartphone,
   ChevronRight,
   Flame,
+  LogOut,
   Kanban,
   LayoutDashboard,
   Menu,
@@ -29,6 +30,7 @@ import { ProspectorProvider, useProspector } from "@/features/prospector/store";
 import { cn } from "@/lib/utils";
 import { applyAccent, readAccent } from "@/features/prospector/accent";
 import { applyHud, readHud } from "@/features/prospector/hud";
+import { useAuth } from "@/features/auth/AuthProvider";
 
 const mainNav = [
   { to: "/", label: "Painel", icon: LayoutDashboard },
@@ -212,6 +214,7 @@ function PageSearch() {
 function ShellInner({ children }: { children: ReactNode }) {
   const { mode } = useDisplayMode();
   const { leads, profile } = useProspector();
+  const { user, signOut } = useAuth();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [menuOpen, setMenuOpen] = useState(false);
   const alerts = leads.filter((lead) => lead.status === "interessado").length;
@@ -268,10 +271,15 @@ function ShellInner({ children }: { children: ReactNode }) {
             <DropdownMenu>
               <DropdownMenuTrigger asChild><button type="button" aria-label="Menu do usuário" className="grid size-10 place-items-center rounded-full bg-gradient-brand text-xs font-bold text-primary-foreground shadow-glow transition-transform hover:scale-105">{initials}</button></DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56 rounded-2xl">
-                <DropdownMenuLabel><span className="block truncate">{profile.personalName || "Seu perfil"}</span><span className="block truncate text-xs font-normal text-muted-foreground">{profile.companyName || "Apex SLS"}</span></DropdownMenuLabel>
+                <DropdownMenuLabel><span className="block truncate">{profile.personalName || "Seu perfil"}</span><span className="block truncate text-xs font-normal text-muted-foreground">{user?.email ?? profile.companyName ?? "Apex SLS"}</span></DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem asChild><Link to="/configuracoes"><Settings className="size-4" />Configurações</Link></DropdownMenuItem>
                 <DropdownMenuItem asChild><Link to="/leads"><Users className="size-4" />Leads salvos</Link></DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => void signOut()}>
+                  <LogOut className="size-4" />
+                  Sair da conta
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>

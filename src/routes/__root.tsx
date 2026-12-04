@@ -7,6 +7,7 @@ import {
   HeadContent,
   Scripts,
   useRouterState,
+  useNavigate,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
@@ -18,6 +19,9 @@ import { AppShell } from "@/components/prospector/AppShell";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { usePreferenceSync } from "@/features/prospector/preferences";
 import { supabase } from "@/integrations/supabase/client";
+import { AuthProvider, useAuth } from "@/features/auth/AuthProvider";
+import { isPublicPath, safeRedirect } from "@/features/auth/auth-core";
+import { SessionLoading } from "@/components/auth/AuthLayout";
 
 function NotFoundComponent() {
   return (
@@ -98,7 +102,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "apple-mobile-web-app-status-bar-style", content: "default" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "twitter:site", content: "@Lovable" },
     ],
     links: [
       {
@@ -124,7 +127,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="pt-BR">
       <head>
         <HeadContent />
       </head>
@@ -143,7 +146,9 @@ function RootComponent() {
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((event) => {
       if (!["SIGNED_IN", "SIGNED_OUT", "USER_UPDATED"].includes(event)) return;
-      if (event !== "SIGNED_OUT") void queryClient.invalidateQueries();
+      // Ao sair, nada em cache de uma conta pode aparecer para a próxima.
+      if (event === "SIGNED_OUT") queryClient.clear();
+      else void queryClient.invalidateQueries();
     });
     return () => data.subscription.unsubscribe();
   }, [queryClient]);
@@ -152,11 +157,49 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider delayDuration={300}>
         {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-        <AppShell>
-          <Outlet />
-        </AppShell>
+        <AuthProvider>
+          <AppFrame />
+        </AuthProvider>
         <Toaster position="bottom-right" />
       </TooltipProvider>
     </QueryClientProvider>
+  );
+}
+
+/**
+ * Área autenticada: toda rota que não é pública exige sessão Supabase.
+ * Sem sessão, a pessoa vai para /entrar levando o destino solicitado.
+ * O AppShell (e os dados locais) é montado por conta (key = id do usuário).
+ */
+function AppFrame() {
+  const { status, user } = useAuth();
+  const navigate = useNavigate();
+  // Decide pelo que o <Outlet /> vai renderizar (a última rota casada), não pela URL:
+  // durante uma navegação a URL muda antes das rotas, e uma tela privada poderia
+  // aparecer por um instante fora do AppShell.
+  const renderedPath = useRouterState({
+    select: (state) => state.matches[state.matches.length - 1]?.pathname ?? state.location.pathname,
+  });
+  const href = useRouterState({ select: (state) => state.location.href });
+  const isPublic = isPublicPath(renderedPath);
+  // Já a caminho de uma tela pública (ex.: /entrar): não redirecionar de novo.
+  const headingToPublic = isPublicPath(href);
+
+  useEffect(() => {
+    if (status !== "signed-out" || isPublic || headingToPublic) return;
+    const target = safeRedirect(href, "");
+    void navigate({
+      to: "/entrar",
+      search: target && target !== "/" ? { redirect: target } : {},
+      replace: true,
+    });
+  }, [status, isPublic, headingToPublic, href, navigate]);
+
+  if (isPublic) return <Outlet />;
+  if (status !== "signed-in" || !user) return <SessionLoading />;
+  return (
+    <AppShell key={user.id}>
+      <Outlet />
+    </AppShell>
   );
 }

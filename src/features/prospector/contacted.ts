@@ -1,4 +1,5 @@
 import type { Business } from "@/types";
+import { scopedKey } from "@/features/auth/user-storage";
 
 /**
  * Registro permanente de empresas já abordadas. Só cresce: nada é apagado,
@@ -42,11 +43,15 @@ export function fingerprints(b: Pick<Business, "id" | "name" | "phone" | "websit
 }
 
 let cache: Set<string> | null = null;
+// O cache pertence à conta ativa: trocar de conta força nova leitura.
+let cacheFor: string | null = null;
 export function readContacted(): Set<string> {
   if (typeof window === "undefined") return new Set();
-  if (cache) return cache;
+  const key = scopedKey(KEY);
+  if (cache && cacheFor === key) return cache;
+  cacheFor = key;
   try {
-    const arr = JSON.parse(window.localStorage.getItem(KEY) ?? "[]");
+    const arr = JSON.parse(window.localStorage.getItem(key) ?? "[]");
     cache = new Set(Array.isArray(arr) ? arr.filter((x) => typeof x === "string") : []);
   } catch {
     cache = new Set();
@@ -58,7 +63,7 @@ export function registerContacted(businesses: Parameters<typeof fingerprints>[0]
   const set = readContacted();
   let changed = false;
   for (const b of businesses) for (const f of fingerprints(b)) if (!set.has(f)) (set.add(f), (changed = true));
-  if (changed) window.localStorage.setItem(KEY, JSON.stringify([...set]));
+  if (changed) window.localStorage.setItem(scopedKey(KEY), JSON.stringify([...set]));
 }
 
 export function isContacted(b: Parameters<typeof fingerprints>[0], set = readContacted()) {

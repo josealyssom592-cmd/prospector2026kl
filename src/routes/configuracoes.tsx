@@ -1,11 +1,11 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
-import { createCompleteBackup, parseBackup, restoreCompleteBackup, RECOVERY_KEY } from "@/features/prospector/backup";
-import { SocialSignIn } from "@/components/prospector/SocialSignIn";
+import { createCompleteBackup, parseBackup, restoreCompleteBackup, recoveryStorageKey } from "@/features/prospector/backup";
+import { useAuth } from "@/features/auth/AuthProvider";
+import { AUTH_ROUTES } from "@/features/auth/auth-core";
 import { ACCENTS, applyAccent, readAccent, type AccentId } from "@/features/prospector/accent";
 import { HUDS, applyHud, readHud, type HudId } from "@/features/prospector/hud";
-import { createFileRoute } from "@tanstack/react-router";
-import { Computer, Download, Moon, Smartphone, Sun, Upload } from "lucide-react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Computer, Download, KeyRound, LogOut, Moon, Smartphone, Sun, Upload } from "lucide-react";
 import { useDisplayMode, type DisplayMode } from "@/components/prospector/AppShell";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -41,6 +41,33 @@ export const Route = createFileRoute("/configuracoes")({
   }),
   component: Configuracoes,
 });
+
+function AccountSection() {
+  const { user, signOut } = useAuth();
+  return (
+    <Section
+      title="Conta"
+      description="Seus leads, follow-ups e vendas ficam vinculados a esta conta neste navegador."
+    >
+      <p className="text-sm text-muted-foreground">
+        Conectado como{" "}
+        <span className="break-all font-medium text-foreground">{user?.email ?? "sua conta"}</span>
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" size="sm" asChild>
+          <Link to={AUTH_ROUTES.resetPassword}>
+            <KeyRound className="size-4" aria-hidden />
+            Alterar senha
+          </Link>
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => void signOut()}>
+          <LogOut className="size-4" aria-hidden />
+          Sair da conta
+        </Button>
+      </div>
+    </Section>
+  );
+}
 
 function Section({ title, description, children }: { title: string; description: string; children: ReactNode }) {
   return (
@@ -169,7 +196,7 @@ function Configuracoes() {
         <p className="text-xs text-muted-foreground">As alterações são salvas automaticamente neste navegador.</p>
       </Section>
 
-      <Section title="Acesso à conta" description="Entre para sincronizar suas preferências e pesquisar no exterior."><SocialSignIn /></Section>
+      <AccountSection />
       <TemplatesSection />
 
       <AppearanceSection />
@@ -187,7 +214,7 @@ function Configuracoes() {
           </Button>
           <Button variant="outline" size="sm" onClick={() => {
             try {
-              const raw = window.localStorage.getItem(RECOVERY_KEY);
+              const raw = window.localStorage.getItem(recoveryStorageKey());
               if (!raw) return void toast.error("Nenhuma restauração anterior disponível.");
               restoreCompleteBackup(window.localStorage, parseBackup(raw));
               window.location.reload();

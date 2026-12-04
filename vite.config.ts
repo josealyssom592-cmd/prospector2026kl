@@ -7,6 +7,12 @@
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
 export default defineConfig({
+  // Servidor local restrito a este computador: sem exposição na rede local.
+  // O padrão do pacote é "::" (todas as interfaces). Use `--host` explicitamente se precisar testar em outro aparelho.
+  vite: {
+    server: { host: "127.0.0.1", port: 8080 },
+    preview: { host: "127.0.0.1", port: 4173 },
+  },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
