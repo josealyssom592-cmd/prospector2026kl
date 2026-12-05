@@ -1,5 +1,5 @@
 import type { Business } from "@/types";
-import { COUNTRY_CONFIG, isProspectCountry } from "@/data/countries";
+import { countryConfig, countryFlag, countryName, isProspectCountry } from "@/data/countries";
 
 export const NAO_INFORMADO = "Não informado";
 export const NAO_DISPONIVEL_FONTE = "Não disponível nesta fonte";
@@ -16,7 +16,9 @@ export function normalizePhone(phone: string | null | undefined, country?: strin
     const digits = raw.replace(/\D/g, "");
     if (raw.startsWith("+")) return digits.length >= 8 && digits.length <= 15 ? digits : null;
     const local = country === "IT" ? digits : digits.replace(/^0/, "");
-    const full = `${COUNTRY_CONFIG[country].callingCode}${local}`;
+    const callingCode = countryConfig(country).callingCode;
+    if (!callingCode) return null; // destino sem DDI conhecido: só com telefone em formato +DDI
+    const full = `${callingCode}${local}`;
     return full.length >= 8 && full.length <= 15 ? full : null;
   }
   const raw = String(phone);
@@ -43,8 +45,8 @@ export function whatsappLink(phone: string | null | undefined, country?: string 
   return digits ? `https://wa.me/${country && country !== "BR" ? "" : "55"}${digits}` : null;
 }
 
-export function whatsappLabel(phone: string | null | undefined) {
-  return normalizePhone(phone) ? "WhatsApp provável (não verificado)" : "WhatsApp não verificado";
+export function whatsappLabel(phone: string | null | undefined, country?: string | null) {
+  return normalizePhone(phone, country) ? "WhatsApp provável (não verificado)" : "WhatsApp não verificado";
 }
 
 export type SiteState = "encontrado" | "sem-informacao";
@@ -70,11 +72,33 @@ export function ratingLabel(business: Business) {
 
 
 export function fullAddress(business: Business) {
+  // O endereço livre da fonte já costuma trazer CEP e cidade: não repetir o que já aparece.
+  const seen = [business.address ?? ""];
+  const fresh = (value: string | null | undefined) => {
+    const v = value?.trim();
+    if (!v) return null;
+    const needle = v.toLocaleLowerCase("pt-BR");
+    // Siglas curtas (ex.: "SP") só contam como repetidas se aparecerem como palavra inteira.
+    const has = (s: string) => { const h = s.toLocaleLowerCase("pt-BR"); return needle.length < 4 ? h.split(/[^\p{L}\p{N}]+/u).includes(needle) : h.includes(needle); };
+    if (seen.some(has)) return null;
+    seen.push(v);
+    return v;
+  };
+  const neighborhood = fresh(business.neighborhood);
+  const place = [fresh(business.city), fresh(business.state)].filter(Boolean).join(" - ");
   const parts = [
     business.address,
-    business.neighborhood,
-    [business.city, business.state].filter(Boolean).join(" - "),
-    business.postalCode,
+    neighborhood,
+    place,
+    fresh(business.postalCode),
+    business.country && business.country !== "BR" ? `${countryFlag(business.country)} ${countryName(business.country)}` : null,
   ].filter(Boolean);
   return parts.length ? parts.join(" · ") : NAO_INFORMADO;
+}
+
+/** Cidade - estado e, fora do Brasil, bandeira + país (ex.: "Lisboa · 🇵🇹 Portugal"). */
+export function leadLocation(business: Pick<Business, "city" | "state" | "country">) {
+  const place = [business.city, business.state].filter(Boolean).join(" - ");
+  const country = business.country && business.country !== "BR" ? `${countryFlag(business.country)} ${countryName(business.country)}` : "";
+  return [place, country].filter(Boolean).join(" · ") || NAO_INFORMADO;
 }

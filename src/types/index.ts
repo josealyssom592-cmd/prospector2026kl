@@ -25,7 +25,8 @@ export type PublicReview = {
   text: string;
 };
 export type ContactType = "whatsapp" | "ligacao" | "instagram" | "outro";
-export type ProspectCountry = "BR" | "US" | "PT" | "ES" | "FR" | "IT" | "GB" | "CA" | "JP";
+/** Código ISO 3166-1 alfa-2 do país de destino da prospecção (busca: só SEARCH_COUNTRIES; leads antigos podem ter outros). */
+export type ProspectCountry = string;
 
 export type Business = {
   id: string;
@@ -148,6 +149,10 @@ export type SearchOutcome = {
     searchDuplicatesRemoved?: number;
     /** Empresas adicionadas após deduplicação nesta etapa. */
     newBusinessesAdded?: number;
+    /** Resultados descartados por dados incompletos (sem id, nome ou coordenadas). */
+    validationDiscarded?: number;
+    /** Resultados descartados por pertencerem a outro país que não o destino. */
+    otherCountryDiscarded?: number;
     /** Resultados descartados por limite geográfico, quando há filtro de raio. */
     outsideRadiusRemoved?: number;
     /** Há novas localidades programadas para o próximo lote. */

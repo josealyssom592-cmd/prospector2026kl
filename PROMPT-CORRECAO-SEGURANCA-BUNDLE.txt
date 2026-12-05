@@ -1,0 +1,141 @@
+# PROSPECTOR — CORREÇÃO DA EXPOSIÇÃO DE VARIÁVEIS NO BUILD
+# Prompt de execução para Claude Desktop Code (Local)
+
+Leia integralmente CLAUDE.md e PROMPT-INICIAL-CLAUDE.md. Utilize as skills do projeto que forem relevantes: codebase-audit, token-efficient-engineering, prospector-saas e premium-saas-design.
+
+## CONTEXTO CONFIRMADO
+
+- Projeto: Prospector original, baixado do Lovable.
+- Pasta: C:\Users\Peixoto\Desktop\Prospecotr\prospector2026kl
+- Commit local preservado: 26cb4360c1ff3d911ae5613a116ccbc625850c35 (Fase 0).
+- Não faça push, deploy, publicação, sincronização com GitHub ou Lovable.
+- Não crie commit. O trabalho deve permanecer local até nova autorização.
+- O arquivo .env foi preservado localmente, está ignorado pelo Git e não está rastreado.
+- Duas variáveis antigas já foram removidas manualmente do .env:
+  - VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_BROWSER_KEY
+  - VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_TRACKING_ID
+- Não volte a adicioná-las.
+- Nenhuma credencial do Google Maps foi encontrada na lista de chaves ativas de nenhum dos dois projetos Google Cloud examinados: radar-502602 e cobaia-zero-youtube-shorts. Não altere esses projetos, não crie chaves e não restaure credenciais.
+- A origem da antiga chave Google Maps ainda não foi identificada. Pode ter vindo de outro projeto/conta ou de uma integração gerenciada pelo Lovable. Trate essa origem como pendência; não invente uma associação.
+- A chave pública separada do mapa TomTom, VITE_TOMTOM_MAP_KEY, ainda não foi criada/configurada. Não use TOMTOM_API_KEY no navegador.
+
+## OBJETIVO
+
+Corrigir a causa pela qual o build do cliente pode incorporar variáveis VITE_* desnecessárias, garantir que somente as variáveis públicas explicitamente necessárias sejam incluídas e validar o bundle final.
+
+O relatório anterior identificou:
+- Acessos a import.meta.env com colchetes nos arquivos ResultsMap.tsx, repository.ts e integrations/supabase/client.ts.
+- A configuração vite.config.ts usa @lovable.dev/vite-tanstack-config; o comentário do próprio arquivo informa que esse pacote inclui injeção de variáveis VITE_*.
+- O build anterior incorporou VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_BROWSER_KEY e VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_TRACKING_ID no bundle público.
+
+Não presuma que os colchetes sejam a única causa. Investigue a implementação efetiva do plugin de configuração do Lovable, a transformação feita pelo Vite e todos os usos de import.meta.env.
+
+## REGRAS DE SEGURANÇA
+
+1. NUNCA leia, imprima, copie, registre ou exponha o conteúdo ou os valores do .env, .env.local, .dev.vars ou outros arquivos de credenciais.
+2. Não tente contornar as permissões que bloqueiam a leitura de arquivos secretos.
+3. Não escreva valores de credenciais em código, logs, testes, documentação, prompts ou arquivos rastreados.
+4. Não faça chamadas pagas ao Google, TomTom, Gemini ou qualquer outro provedor.
+5. Não ative tradução Gemini nem defina GEMINI_FREE_TIER_CONFIRMED=true.
+6. Não substitua o provedor de busca TomTom.
+7. Não altere autenticação, cotas, cursores, deduplicação ou regras de negócio implementadas na Fase 0, exceto se uma regressão diretamente causada por esta correção for demonstrada.
+8. Não altere configurações de projetos Google Cloud.
+9. Não faça commit, push, deploy, publicação ou sincronização.
+10. Preserve o commit 26cb436 e todas as alterações locais preexistentes.
+11. Antes de editar, registre o estado Git e inspecione o diff. Não reverta nem sobrescreva trabalho do usuário.
+
+## FASE A — DIAGNÓSTICO SEM SEGREDOS
+
+1. Faça uma busca no código-fonte (excluindo .env e credenciais) por:
+   - import.meta.env
+   - import.meta.env[
+   - envPrefix, define, loadEnv e VITE_*
+   - referências a VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS
+2. Inspecione vite.config.ts e a implementação instalada de @lovable.dev/vite-tanstack-config em node_modules, sem ler arquivos secretos.
+3. Determine se o plugin injeta o objeto completo de variáveis VITE_* ou se a exposição foi causada por acesso dinâmico/bracket notation, transformação específica ou outro mecanismo.
+4. Verifique os acessos existentes identificados:
+   - src/components/prospector/ResultsMap.tsx
+   - src/features/prospector/repository.ts
+   - src/integrations/supabase/client.ts
+   - src/routes/prospeccao.tsx
+5. Identifique todos os pontos que acessam import.meta.env, inclusive outros arquivos encontrados.
+6. Não altere o comportamento de SSR, autenticação ou carregamento do mapa durante o diagnóstico.
+
+## FASE B — CORREÇÃO MÍNIMA
+
+1. Substitua acessos estáticos por propriedades explícitas em notação de ponto quando tecnicamente apropriado, por exemplo:
+   - import.meta.env.VITE_TOMTOM_MAP_KEY
+   - import.meta.env.VITE_SUPABASE_URL
+   - import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY
+2. Elimine acessos dinâmicos que façam o build incluir o objeto inteiro de variáveis de ambiente.
+3. Se a injeção indiscriminada vier do plugin @lovable.dev/vite-tanstack-config, não remova o plugin nem reconfigure seus recursos essenciais por tentativa. Investigue uma solução compatível e mínima, apresente o diagnóstico e implemente somente se houver solução segura e comprovada.
+4. Não exponha nenhuma variável secreta com prefixo VITE_.
+5. Preserve apenas as variáveis públicas realmente necessárias:
+   - VITE_SUPABASE_URL
+   - VITE_SUPABASE_PUBLISHABLE_KEY
+   - VITE_TOMTOM_MAP_KEY (quando configurada)
+6. A variável VITE_TOMTOM_MAP_KEY pode ser pública, mas deve usar uma chave TomTom própria para Maps SDK e restrita aos domínios autorizados. Ela ainda não está configurada; não invente ou reutilize TOMTOM_API_KEY.
+7. Variáveis exclusivamente de servidor continuam sem prefixo VITE_ e devem permanecer no servidor:
+   - TOMTOM_API_KEY
+   - GEMINI_API_KEY
+   - SUPABASE_SERVICE_ROLE_KEY
+   - demais segredos de servidor identificados no projeto.
+8. Não reintroduza a integração Google Maps do Lovable. O provedor de busca continua TomTom.
+9. Não remova funcionalidades do projeto sem necessidade comprovada.
+
+## FASE C — BUILD LIMPO E VERIFICAÇÃO DO BUNDLE
+
+1. Antes de compilar, identifique os diretórios gerados e confirme que a limpeza não apagará arquivos-fonte, configurações, dados do usuário ou alterações locais.
+2. Faça um build limpo usando o script/gerenciador compatível com o lockfile existente. Não atualize dependências nem lockfiles.
+3. Inspecione apenas os artefatos gerados do cliente/navegador.
+4. Faça uma verificação automatizada que reporte somente nomes de arquivos e contagens, NUNCA as linhas ou valores encontrados.
+5. O bundle final do navegador não pode conter:
+   - TOMTOM_API_KEY ou o valor da chave TomTom de servidor;
+   - GEMINI_API_KEY ou o valor da chave Gemini;
+   - SUPABASE_SERVICE_ROLE_KEY, SUPABASE_SECRET_KEY, sb_secret_ ou JWT de service role;
+   - VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_BROWSER_KEY;
+   - VITE_LOVABLE_CONNECTOR_GOOGLE_MAPS_TRACKING_ID;
+   - valores de credenciais herdados de builds antigos.
+6. Não sinalize uma ocorrência apenas por encontrar o nome de uma variável dentro de uma mensagem de erro ou teste: analise o contexto sem mostrar valores.
+7. Verifique que o bundle inclui somente as variáveis públicas estritamente necessárias. As chaves públicas Supabase são deliberadamente públicas; isso não autoriza incluir o objeto completo de ambiente.
+8. Verifique se o build final não carrega artefatos antigos que ainda contenham a antiga chave Google Maps.
+9. Não faça chamadas reais aos provedores para validar as credenciais.
+
+## FASE D — TESTES E REGRESSÕES
+
+1. Execute os testes Vitest disponíveis.
+2. Execute o build.
+3. Execute o typecheck real com o comando e parâmetros corretos do projeto.
+4. Compare o typecheck com a linha de base conhecida:
+   - 24 erros preexistentes;
+   - 0 erros novos após a Fase 0.
+5. Não alegue que typecheck passou se persistirem os erros preexistentes. Informe separadamente erros antigos e novos.
+6. Confirme que a busca TomTom, os detalhes, a autenticação, a paginação por cursor e o mapa mantêm o comportamento esperado.
+7. Não declare que a aplicação foi testada no navegador se apenas executou testes e build. O teste visual/local no navegador deve ser descrito separadamente e só pode ser considerado concluído se realmente executado.
+
+## FASE E — ESTADO GIT
+
+1. Confirme que .env continua ignorado e fora do índice Git, sem ler seu conteúdo.
+2. Confirme que os dois nomes antigos de variáveis Google Maps não aparecem mais no código-fonte rastreado.
+3. Apresente git status e o diff dos arquivos modificados.
+4. Não inclua arquivos temporários, logs, screenshots ou builds desnecessários no Git.
+5. Não altere o commit Fase 0 e não crie outro commit.
+
+## RELATÓRIO FINAL — SEM TEXTO DESNECESSÁRIO
+
+Apresente somente:
+1. Causa raiz confirmada da exposição das variáveis VITE_*.
+2. Arquivos alterados e resumo preciso das correções.
+3. Variáveis públicas que aparecem no bundle e justificativa.
+4. Resultado da busca por nomes/valores secretos no bundle (sem imprimir valores).
+5. Resultado dos testes, build e typecheck, discriminando os 24 erros preexistentes.
+6. Se o teste no navegador foi ou não realizado.
+7. Estado Git e confirmação de que nada foi commitado/enviado.
+8. Pendências restantes:
+   - origem e revogação da antiga chave Google Maps;
+   - rotação das chaves TomTom, Gemini e Supabase que foram compartilhadas;
+   - criação/configuração de uma chave pública TomTom exclusiva para o mapa, se o mapa for necessário.
+
+Não inicie nenhuma outra fase. Não faça trabalho fora do escopo. Aguarde minha autorização após apresentar o relatório.
+
+Prioridade: qualidade máxima, velocidade e economia extrema de tokens.

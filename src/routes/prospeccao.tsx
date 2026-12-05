@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { CheckSquare, Loader2, LogIn, Mail, Map as MapIcon, Search, SlidersHorizontal, Zap } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthProvider";
@@ -18,14 +18,17 @@ import { SelectionBar, selectionLabel } from "@/components/prospector/SelectionB
 
 import { CATEGORY_LABELS } from "@/features/prospector/osmCategories";
 import { useProspector } from "@/features/prospector/store";
+import { nextBatchAction, RESULT_BATCH, revealMore, stableOrder } from "@/features/prospector/result-batches";
+import { searchDemoMode } from "@/features/prospector/repository";
 import { EmptyState, PageHeader, SourceNotice } from "@/features/prospector/ui";
 import { BRAZILIAN_STATES, STATES } from "@/data/brazil";
 import { segmentsForCountry } from "@/data/segments";
-import { US_CATEGORY_LABELS, US_CITY_SUGGESTIONS, US_STATES } from "@/data/usa";
+import { SearchQuotaBar, useSearchQuota } from "@/features/prospector/SearchQuota";
+import { US_CITY_SUGGESTIONS, US_STATES } from "@/data/usa";
 import { citiesOf, regionOfCity, regionsOf } from "@/data/geo";
 import { GeoCombobox } from "@/components/prospector/GeoCombobox";
 import { CategoryPicker } from "@/components/prospector/CategoryPicker";
-import { COUNTRY_CONFIG, isProspectCountry } from "@/data/countries";
+import { countryConfig, countryFlag, countryName, SEARCH_COUNTRIES, isSearchCountry } from "@/data/countries";
 import { searchSelectedCategories } from "@/features/prospector/category-search";
 import { selectProspectingCountry, useProspectingPreferences, useCountryPreference, setCountryPreference } from "@/features/prospector/preferences";
 import { LanguagePicker } from "@/features/prospector/language";
@@ -78,21 +81,13 @@ const errorHints: Record<string, string> = {
 
 type Country = import("@/types").ProspectCountry;
 
-const COUNTRY_LABELS: Record<Country, string> = { BR: "Brasil", US: "Estados Unidos", PT: "Portugal", ES: "Espanha", FR: "França", IT: "Itália", GB: "Reino Unido", CA: "Canadá", JP: "Japão" };
-const COUNTRY_FLAGS: Record<Country, string> = { BR: "🇧🇷", US: "🇺🇸", PT: "🇵🇹", ES: "🇪🇸", FR: "🇫🇷", IT: "🇮🇹", GB: "🇬🇧", CA: "🇨🇦", JP: "🇯🇵" };
-const CITY_EXAMPLE: Record<Country, string> = { BR: "Ex.: Pinheiros, São Paulo", US: "Ex.: Miami", PT: "Ex.: Lisboa", ES: "Ex.: Madrid", FR: "Ex.: Lyon", IT: "Ex.: Milano", GB: "Ex.: Londres", CA: "Ex.: Toronto", JP: "Ex.: Tóquio" };
-const DEFAULT_STATE: Record<Country, string> = { BR: "SP", US: "FL", PT: "", ES: "", FR: "", IT: "", GB: "", CA: "", JP: "" };
-const DEFAULT_CATEGORY: Record<Country, string> = {
-  BR: CATEGORY_LABELS[0] ?? "Restaurante",
-  US: US_CATEGORY_LABELS[0] ?? "house cleaning",
-  PT: segmentsForCountry("PT")[0]?.us ?? "",
-  ES: segmentsForCountry("ES")[0]?.us ?? "",
-  FR: segmentsForCountry("FR")[0]?.us ?? "",
-  IT: segmentsForCountry("IT")[0]?.us ?? "",
-  GB: segmentsForCountry("GB")[0]?.us ?? "",
-  CA: segmentsForCountry("CA")[0]?.us ?? "",
-  JP: segmentsForCountry("JP")[0]?.us ?? "",
-};
+const CITY_EXAMPLE: Partial<Record<Country, string>> = { BR: "Ex.: Pinheiros, São Paulo", PT: "Ex.: Lisboa", IE: "Ex.: Dublin", FR: "Ex.: Paris", IT: "Ex.: Roma", MX: "Ex.: Ciudad de México", ES: "Ex.: Madrid" };
+const DEFAULT_STATE: Partial<Record<Country, string>> = { BR: "SP" };
+const DEFAULT_CATEGORY: Partial<Record<Country, string>> = { BR: CATEGORY_LABELS[0] ?? "Restaurante" };
+
+/** Somente os 7 destinos permitidos, na ordem definida pelo proprietário. */
+const COUNTRY_OPTIONS: readonly Country[] = SEARCH_COUNTRIES;
+const defaultCategory = (country: Country) => DEFAULT_CATEGORY[country] ?? segmentsForCountry(country)[0]?.us ?? "";
 
 function parseLocations(city: string, expanded: string) {
   // Vírgulas fazem parte de endereços como "Pinheiros, São Paulo"; use ponto e vírgula ou nova linha para separar locais.
@@ -134,18 +129,20 @@ function FilterFields(p: FilterProps) {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {(Object.keys(COUNTRY_LABELS) as Country[]).map((c) => (
-                <SelectItem key={c} value={c}>{COUNTRY_FLAGS[c]} {COUNTRY_LABELS[c]}</SelectItem>
+              {COUNTRY_OPTIONS.map((c) => (
+                <SelectItem key={c} value={c}>
+                  {countryFlag(c)} {countryName(c)}
+                </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
         <div className="space-y-2">
-          <Label htmlFor={`${p.idPrefix}-cidade`}>{COUNTRY_CONFIG[p.country].divisions.at(-1)}</Label>
+          <Label htmlFor={`${p.idPrefix}-cidade`}>{countryConfig(p.country).divisions.at(-1)}</Label>
           <GeoCombobox
             id={`${p.idPrefix}-cidade`}
             value={p.city}
-            placeholder={CITY_EXAMPLE[p.country]}
+            placeholder={CITY_EXAMPLE[p.country] ?? "Ex.: centro da cidade"}
             searchPlaceholder="Pesquisar cidade..."
             allowCustom
             clearable
@@ -169,7 +166,7 @@ function FilterFields(p: FilterProps) {
           {!isUS ? <p className="text-[11px] leading-relaxed text-muted-foreground">Preencha para buscar só nesta localidade; deixe vazio para usar as cidades planejadas do estado.</p> : null}
         </div>
         <div className="space-y-2">
-          <Label htmlFor={`${p.idPrefix}-regiao`}>{COUNTRY_CONFIG[p.country].divisions[0]}{isEU ? " (opcional)" : ""}</Label>
+          <Label htmlFor={`${p.idPrefix}-regiao`}>{countryConfig(p.country).divisions[0]}{isEU ? " (opcional)" : ""}</Label>
           <GeoCombobox
             id={`${p.idPrefix}-regiao`}
             value={p.state}
@@ -194,11 +191,11 @@ function FilterFields(p: FilterProps) {
               if (p.city && !citiesOf(p.country, next).some((c) => c.city === p.city) && regionOfCity(p.country, p.city)) p.setCity("");
             }}
           />
-          {!isUS ? <p className="text-[11px] text-muted-foreground">A busca consulta cidades diferentes do estado em lotes progressivos.</p> : null}
+          {!isUS ? <p className="text-[11px] text-muted-foreground">Sem cidade, a busca percorre até 10 cidades principais do estado, uma por vez, conforme você rola. Conta como 1 pesquisa.</p> : null}
         </div>
       </div>
 
-      {isEU ? <div className="grid gap-3 sm:grid-cols-2">{COUNTRY_CONFIG[p.country].divisions.slice(1, -1).map((label, index) => <div className="space-y-2" key={label}><Label htmlFor={`${p.idPrefix}-division-${index}`}>{label} (opcional)</Label><Input id={`${p.idPrefix}-division-${index}`} className="h-11" value={p.subdivisions[index] ?? ""} onChange={(event) => { const next = [...p.subdivisions]; next[index] = event.target.value; p.setSubdivisions(next); }} /></div>)}</div> : null}
+      {isEU ? <div className="grid gap-3 sm:grid-cols-2">{countryConfig(p.country).divisions.slice(1, -1).map((label, index) => <div className="space-y-2" key={label}><Label htmlFor={`${p.idPrefix}-division-${index}`}>{label} (opcional)</Label><Input id={`${p.idPrefix}-division-${index}`} className="h-11" value={p.subdivisions[index] ?? ""} onChange={(event) => { const next = [...p.subdivisions]; next[index] = event.target.value; p.setSubdivisions(next); }} /></div>)}</div> : null}
       {(
         <div className="space-y-2 border-t border-border pt-4">
           <Label htmlFor={`${p.idPrefix}-locais`}>Expandir para localidades específicas</Label>
@@ -209,7 +206,7 @@ function FilterFields(p: FilterProps) {
             onChange={(e) => p.setLocationsText(e.target.value)}
             placeholder={p.country === "BR" ? "Ex.: Vila Madalena, São Paulo; Osasco; Taboão da Serra" : "Localidades separadas por ponto e vírgula"}
           />
-          <p className="text-[11px] leading-relaxed text-muted-foreground">Separe por ponto e vírgula ou quebra de linha. Somente os locais exibidos aqui serão incluídos; a busca avança em lotes de até 3 localidades.</p>
+          <p className="text-[11px] leading-relaxed text-muted-foreground">Separe por ponto e vírgula ou quebra de linha. Somente os locais exibidos aqui serão incluídos (até 10); a busca avança um local por vez, conforme você rola, como 1 pesquisa.</p>
         </div>
       )}
 
@@ -247,6 +244,8 @@ function Prospeccao() {
     runSearch,
     loadMore,
     loadingMore,
+    loadMoreError,
+    searchSession,
     savedSearches,
     removeSavedSearch,
     openLead,
@@ -258,10 +257,12 @@ function Prospeccao() {
   } = useProspector();
 
   const [query, setQuery] = useState("");
-  const { country } = useProspectingPreferences();
+  // Preferência antiga fora dos 7 destinos permitidos volta para o Brasil.
+  const preferredCountry = useProspectingPreferences().country;
+  const country: Country = isSearchCountry(preferredCountry) ? preferredCountry : "BR";
   const preference = useCountryPreference(country);
   const approaches = useApproaches();
-  const [categories, setCategories] = useState<string[]>([DEFAULT_CATEGORY.BR]);
+  const [categories, setCategories] = useState<string[]>([defaultCategory("BR")]);
   const [searchingCategories, setSearchingCategories] = useState(false);
   const [categoryProgress, setCategoryProgress] = useState("");
   const busy = searchingCategories || search.status === "loading" || loadingMore;
@@ -269,8 +270,8 @@ function Prospeccao() {
   const [city, setCity] = useState("");
   const [locationsText, setLocationsText] = useState("");
   const [subdivisions, setSubdivisions] = useState<string[]>([]);
-  useEffect(() => { setCategories([DEFAULT_CATEGORY[country]]); setState(DEFAULT_STATE[country]); setCity(""); setLocationsText(""); setSubdivisions([]); setQuery(""); }, [country]);
-  const [state, setState] = useState(DEFAULT_STATE.BR);
+  useEffect(() => { setCategories([defaultCategory(country)]); setState(DEFAULT_STATE[country] ?? ""); setCity(""); setLocationsText(""); setSubdivisions([]); setQuery(""); }, [country]);
+  const [state, setState] = useState(DEFAULT_STATE["BR"] ?? "SP");
   const [onlyNoSite, setOnlyNoSite] = useState(false);
   const [onlyPhone, setOnlyPhone] = useState(false);
   const [minScore, setMinScore] = useState(0);
@@ -288,23 +289,14 @@ function Prospeccao() {
       return !v;
     });
 
-  useEffect(() => {
-    const sentinel = loadSentinelRef.current;
-    if (!sentinel || search.status !== "success" || !search.outcome?.nextPageToken || loadingMore) return;
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry?.isIntersecting) void loadMore();
-    }, { rootMargin: "500px 0px" });
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [loadMore, loadingMore, search.status, search.outcome?.nextPageToken]);
 
   // Trocar o país troca também as listas de cidades/estados e a categoria padrão.
   const setCountry = (next: Country) => {
-    if (!isProspectCountry(next) || next === country) return;
+    if (!isSearchCountry(next) || next === country) return;
     selectProspectingCountry(next);
     setSubdivisions([]);
-    setCategories([DEFAULT_CATEGORY[next]]);
-    setState(DEFAULT_STATE[next]);
+    setCategories([defaultCategory(next)]);
+    setState(DEFAULT_STATE[next] ?? "");
     setCity("");
     setLocationsText("");
     setQuery("");
@@ -313,15 +305,37 @@ function Prospeccao() {
   // Fora do Brasil, todos os países usam a busca estruturada por cidade.
   const isUS = country !== "BR";
 
-  const [limit, setLimit] = useState(50);
+  const quota = useSearchQuota();
+  // Lotes de 30: revela o que já chegou; só pede a próxima página real da mesma pesquisa
+  // (sem nova unidade de cota) quando os recebidos acabam. A ordem entre páginas é estável.
+  const [limit, setLimit] = useState(RESULT_BATCH);
+  const rankRef = useRef(new Map<string, number>());
   const results = useMemo(() => {
-    return search.results
+    const filtered = search.results
       .filter((b) => (onlyNoSite ? !b.website : true))
       .filter((b) => (onlyPhone ? !!b.phone : true))
-      .filter((b) => b.score >= minScore)
-      .sort((a, b) => Number(!!a.website) - Number(!!b.website) || b.score - a.score);
+      .filter((b) => b.score >= minScore);
+    return stableOrder(filtered, rankRef.current, (a, b) => Number(!!a.website) - Number(!!b.website) || b.score - a.score);
   }, [search.results, onlyNoSite, onlyPhone, minScore]);
-  useEffect(() => setLimit(50), [search.results, onlyNoSite, onlyPhone, minScore]);
+  useEffect(() => {
+    rankRef.current = new Map();
+    setLimit(RESULT_BATCH);
+  }, [searchSession, onlyNoSite, onlyPhone, minScore]);
+  const hasMorePages = search.status === "success" && !!search.outcome?.nextPageToken;
+  const batchAction = nextBatchAction({ visible: Math.min(limit, results.length), available: results.length, hasMorePages, loading: loadingMore, error: !!loadMoreError });
+  const continueList = useCallback(() => {
+    if (batchAction === "reveal") setLimit((n) => revealMore(n, results.length));
+    else if (batchAction === "fetch") void loadMore();
+  }, [batchAction, results.length, loadMore]);
+  useEffect(() => {
+    const sentinel = loadSentinelRef.current;
+    if (!sentinel || search.status !== "success" || (batchAction !== "reveal" && batchAction !== "fetch")) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry?.isIntersecting) continueList();
+    }, { rootMargin: "400px 0px" });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [continueList, batchAction, search.status]);
 
   const allVisibleSelected = results.length > 0 && results.every((b) => isSelected(b.id));
 
@@ -358,7 +372,7 @@ function Prospeccao() {
   });
 
   const startSearch = async () => {
-    if (busy || !categories.length) return;
+    if (busy || !categories.length || quota.blocked) return;
     if (isUS && !city.trim() && !state.trim() && !subdivisions.some((value) => value.trim()) && !selectedLocations.length) {
       setFiltersOpen(true);
       return;
@@ -387,6 +401,16 @@ function Prospeccao() {
         title="Prospecção"
         subtitle="Encontre empresas reais e identifique oportunidades comerciais."
       />
+      {searchDemoMode ? (
+        <div
+          role="status"
+          className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200"
+        >
+          <strong className="font-semibold">Modo demonstração.</strong> A busca está mostrando empresas fictícias
+          (nome com “[DEMO]”), geradas neste computador, sem consultar o TomTom. Não existem e não devem ser
+          contatadas. Disponível só no ambiente de desenvolvimento.
+        </div>
+      ) : null}
 
       <datalist id="cidades-eua">
         {US_CITY_SUGGESTIONS.map((c) => (
@@ -453,7 +477,8 @@ function Prospeccao() {
             </p>
           </div>
         </div>
-        <CategoryPicker key={country} country={country} selected={categories} onChange={setCategories} multiple includeLegacy disabled={busy} />
+        {query.trim() ? <p role="status" className="rounded-xl border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-foreground">A pesquisa usará o termo <strong>“{query.trim()}”</strong>. As categorias selecionadas não entram nesta pesquisa; apague o termo para pesquisar por categorias.</p> : null}
+        <div className={query.trim() ? "opacity-60" : undefined}><CategoryPicker key={country} country={country} selected={categories} onChange={setCategories} multiple includeLegacy disabled={busy} /></div>
         <div className="flex flex-wrap items-center gap-3">
           <Select value={preference.style} onValueChange={(style) => setCountryPreference(country, { style })}>
             <SelectTrigger aria-label="Tipo de abordagem" className="w-full sm:w-56"><SelectValue placeholder="Tipo de abordagem" /></SelectTrigger>
@@ -461,7 +486,8 @@ function Prospeccao() {
           </Select>
           <LanguagePicker country={country} />
         </div>
-        <Button disabled={!categories.length || busy} onClick={() => void startSearch()} className="h-auto min-h-11 whitespace-normal"><Search className="size-4 shrink-0" />Buscar empresas</Button>
+        <SearchQuotaBar quota={quota} selectedCategories={categories.length} />
+        <Button disabled={!categories.length || busy || quota.blocked} onClick={() => void startSearch()} className="h-auto min-h-11 whitespace-normal"><Search className="size-4 shrink-0" />Buscar empresas</Button>
         {searchingCategories ? <p role="status" className="text-sm text-muted-foreground">{categoryProgress}</p> : null}
         {isUS && !city.trim() && !state.trim() ? (
           <p className="rounded-md bg-muted/70 px-3 py-2 text-xs text-muted-foreground">Informe a cidade nos filtros para pesquisar o segmento.</p>
@@ -490,7 +516,7 @@ function Prospeccao() {
             </Button>
             <Button
               className="h-12 flex-1"
-              disabled={busy || !categories.length}
+              disabled={busy || !categories.length || quota.blocked}
               onClick={() => {
                 void startSearch();
               }}
@@ -667,7 +693,7 @@ function Prospeccao() {
                 <div className="mt-4 border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground">
                   <p>
                     {search.outcome.coverage.queries} consultas · {search.outcome.coverage.requests} páginas ·{" "}
-                    {search.outcome.coverage.rawResults} recebidos do TomTom · {search.outcome.coverage.duplicatesRemoved} duplicados na busca ·{" "}
+                    {search.outcome.coverage.rawResults} recebidos {searchDemoMode ? "da demonstração" : "do TomTom"} · {search.outcome.coverage.duplicatesRemoved} duplicados na busca ·{" "}
                     {search.outcome.coverage.savedLeadsRemoved ?? 0} já salvos · {search.outcome.coverage.newBusinessesAdded ?? 0} novos nesta etapa · {search.results.length} únicas ·{" "}
                     {search.results.filter((b) => !b.website).length} sem site informado ·{" "}
                     {search.results.filter((b) => !!b.website).length} com site · {results.length} exibidas
@@ -698,16 +724,19 @@ function Prospeccao() {
             </div>
 
             <div ref={loadSentinelRef} className="min-h-8 flex flex-wrap justify-center gap-2" aria-live="polite">
+              <p className="w-full text-center text-xs text-muted-foreground">
+                Mostrando {Math.min(limit, results.length)} de {results.length} recebida(s) nesta pesquisa · continuar rolando não usa outra pesquisa do seu lote.
+              </p>
               {loadingMore ? <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" aria-hidden />Carregando mais resultados…</p> : null}
-              {!search.outcome?.nextPageToken && !loadingMore ? <p className="text-sm text-muted-foreground">Todos os resultados disponíveis foram carregados.</p> : null}
-              {results.length > limit ? (
-                <Button variant="outline" className="h-12 w-full sm:w-auto" onClick={() => setLimit((n) => n + 50)}>
-                  Mostrar mais ({results.length - limit} restantes)
-                </Button>
+              {loadMoreError && !loadingMore ? (
+                <div role="alert" className="flex w-full flex-col items-center gap-2 text-sm">
+                  <p className="text-destructive">{loadMoreError} Os resultados já exibidos continuam aqui.</p>
+                  <Button variant="outline" className="h-11" onClick={() => void loadMore()}>Tentar novamente</Button>
+                </div>
               ) : null}
-              {search.outcome?.nextPageToken ? (
-                <Button variant="outline" className="h-12 w-full sm:w-auto" onClick={() => void loadMore()} disabled={busy}>
-                  {loadingMore ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
+              {batchAction === "end" ? <p className="text-sm text-muted-foreground">Você chegou ao fim dos resultados desta pesquisa.</p> : null}
+              {batchAction === "reveal" || batchAction === "fetch" ? (
+                <Button variant="outline" className="h-12 w-full sm:w-auto" onClick={continueList} disabled={busy && batchAction === "fetch"}>
                   Carregar mais
                 </Button>
               ) : null}

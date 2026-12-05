@@ -15,6 +15,8 @@ export type SearchCursorPayload = {
   q: string;
   /** Próximo offset da Search API. */
   o: number;
+  /** Índice da área (cidade) atual numa pesquisa por estado/localidades. */
+  a?: number;
   /** Centro geocodificado na primeira página (evita geocodificar de novo). */
   lat?: number;
   lon?: number;
@@ -72,6 +74,7 @@ export async function searchCriteriaHash(criteria: {
   state?: string | undefined;
   term?: string | undefined;
   limit?: number | undefined;
+  locations?: readonly string[] | undefined;
 }): Promise<string> {
   const identity = JSON.stringify([
     (criteria.country ?? "").toUpperCase(),
@@ -80,6 +83,8 @@ export async function searchCriteriaHash(criteria: {
     (criteria.state ?? "").trim().toLowerCase(),
     (criteria.term ?? "").trim().toLowerCase(),
     criteria.limit ?? 100,
+    // Só entra no hash quando existe: pesquisas sem localidades mantêm a mesma identidade.
+    ...(criteria.locations?.length ? [criteria.locations.map((l) => l.trim().toLowerCase())] : []),
   ]);
   const digest = await crypto.subtle.digest("SHA-256", encoder.encode(identity));
   return toBase64Url(new Uint8Array(digest)).slice(0, 32);
@@ -124,6 +129,7 @@ export async function verifySearchCursor(
     typeof payload.o !== "number" ||
     !Number.isInteger(payload.o) ||
     payload.o < 0 ||
+    (payload.a !== undefined && (!Number.isInteger(payload.a) || payload.a < 0 || payload.a > 50)) ||
     typeof payload.exp !== "number"
   )
     return { ok: false, reason: "formato" };

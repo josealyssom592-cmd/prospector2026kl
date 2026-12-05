@@ -71,20 +71,272 @@ export type Database = {
       prospecting_preferences: {
         Row: {
           countries: Json
+          manual_emails: Json
+          message_templates: Json
+          monthly_sales_goal: number
+          profile: Json
           selected_country: string
           updated_at: string
           user_id: string
         }
         Insert: {
           countries?: Json
+          manual_emails?: Json
+          message_templates?: Json
+          monthly_sales_goal?: number
+          profile?: Json
           selected_country?: string
           updated_at?: string
-          user_id: string
+          user_id?: string
         }
         Update: {
           countries?: Json
+          manual_emails?: Json
+          message_templates?: Json
+          monthly_sales_goal?: number
+          profile?: Json
           selected_country?: string
           updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      prospector_activities: {
+        Row: {
+          created_at: string
+          id: string
+          label: string
+          lead_name: string
+          occurred_at: string
+          position: number
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id: string
+          label: string
+          lead_name: string
+          occurred_at: string
+          position: number
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          label?: string
+          lead_name?: string
+          occurred_at?: string
+          position?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
+      prospector_contacted_marks: {
+        Row: {
+          created_at: string
+          fingerprint: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          fingerprint: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          fingerprint?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      prospector_follow_ups: {
+        Row: {
+          created_at: string
+          done: boolean
+          due_date: string
+          due_time: string
+          id: string
+          label: string
+          lead_id: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          done?: boolean
+          due_date: string
+          due_time?: string
+          id: string
+          label: string
+          lead_id: string
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          done?: boolean
+          due_date?: string
+          due_time?: string
+          id?: string
+          label?: string
+          lead_id?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      prospector_lead_history: {
+        Row: {
+          created_at: string
+          id: string
+          label: string
+          lead_id: string
+          occurred_at: string
+          seq: number
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id: string
+          label: string
+          lead_id: string
+          occurred_at: string
+          seq: number
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          label?: string
+          lead_id?: string
+          occurred_at?: string
+          seq?: number
+          user_id?: string
+        }
+        Relationships: []
+      }
+      prospector_leads: {
+        Row: {
+          address_key: string | null
+          business: Json
+          created_at: string
+          favorite: boolean
+          id: string
+          last_contact: string | null
+          next_action: string | null
+          next_follow_up: string | null
+          notes: string
+          saved_at: string
+          source_key: string | null
+          status: string
+          tags: string[]
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          address_key?: string | null
+          business: Json
+          created_at?: string
+          favorite?: boolean
+          id: string
+          last_contact?: string | null
+          next_action?: string | null
+          next_follow_up?: string | null
+          notes?: string
+          saved_at: string
+          source_key?: string | null
+          status?: string
+          tags?: string[]
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          address_key?: string | null
+          business?: Json
+          created_at?: string
+          favorite?: boolean
+          id?: string
+          last_contact?: string | null
+          next_action?: string | null
+          next_follow_up?: string | null
+          notes?: string
+          saved_at?: string
+          source_key?: string | null
+          status?: string
+          tags?: string[]
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      prospector_sales: {
+        Row: {
+          client_name: string
+          created_at: string
+          id: string
+          lead_id: string | null
+          notes: string
+          received_value: number
+          sale_date: string
+          service: string
+          status: string
+          total_value: number
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          client_name: string
+          created_at?: string
+          id: string
+          lead_id?: string | null
+          notes?: string
+          received_value: number
+          sale_date: string
+          service: string
+          status: string
+          total_value: number
+          updated_at?: string
+          user_id?: string
+        }
+        Update: {
+          client_name?: string
+          created_at?: string
+          id?: string
+          lead_id?: string | null
+          notes?: string
+          received_value?: number
+          sale_date?: string
+          service?: string
+          status?: string
+          total_value?: number
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      prospector_saved_searches: {
+        Row: {
+          created_at: string
+          id: string
+          payload: Json
+          position: number
+          searched_at: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          id: string
+          payload: Json
+          position: number
+          searched_at: string
+          user_id?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          payload?: Json
+          position?: number
+          searched_at?: string
           user_id?: string
         }
         Relationships: []

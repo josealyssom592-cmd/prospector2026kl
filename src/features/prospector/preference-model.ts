@@ -1,10 +1,10 @@
-import { COUNTRY_CONFIG, isProspectCountry, type MessageLang } from "@/data/countries";
+import { countryConfig, isProspectCountry, type MessageLang } from "@/data/countries";
 import type { ProspectCountry } from "@/types";
 export type CountryPreference = { style: string; language: MessageLang | "auto" };
 export type ProspectingPreferences = { country: ProspectCountry; countries: Partial<Record<ProspectCountry, CountryPreference>> };
 export const DEFAULT_PREFERENCES: ProspectingPreferences = { country: "BR", countries: {} };
 export function countryPreference(state: ProspectingPreferences, country: ProspectCountry): CountryPreference {
-  return state.countries[country] ?? { style: "curta", language: COUNTRY_CONFIG[country].messageLang };
+  return state.countries[country] ?? { style: "curta", language: countryConfig(country).messageLang };
 }
 export function updateCountryPreference(state: ProspectingPreferences, country: ProspectCountry, patch: Partial<CountryPreference>): ProspectingPreferences {
   return { ...state, countries: { ...state.countries, [country]: { ...countryPreference(state, country), ...patch } } };

@@ -83,14 +83,14 @@ export function MessageDialog({
                   Copiar mensagem
                 </Button>
                 {wa && messages[key] ? (
-                  <Button variant="outline" asChild title={whatsappLabel(business.phone)}>
+                  <Button variant="outline" asChild title={whatsappLabel(business.phone, business.country)}>
                     <a
                       href={`${wa}?text=${encodeURIComponent((messages[key] ?? ""))}`}
                       target="_blank"
                       rel="noreferrer"
                       onClick={() => {
                         ensureSaved();
-                        registerContact(business.id, "whatsapp", "Mensagem enviada pelo WhatsApp");
+                        logHistory(business.id, "WhatsApp aberto (envio não confirmado)");
                       }}
                     >
                       <MessageCircle className="size-4" aria-hidden />
@@ -104,7 +104,7 @@ export function MessageDialog({
                       href={`tel:+${contactCountry && contactCountry !== "BR" ? "" : "55"}${digits}`}
                       onClick={() => {
                         ensureSaved();
-                        registerContact(business.id, "ligacao", "Ligação iniciada pelo app");
+                        logHistory(business.id, "Ligação iniciada (contato não confirmado)");
                       }}
                     >
                       <PhoneCall className="size-4" aria-hidden />
@@ -116,10 +116,10 @@ export function MessageDialog({
                   variant="ghost"
                   onClick={() => {
                     ensureSaved();
-                    registerContact(business.id, "outro", "Contato registrado manualmente");
+                    registerContact(business.id, "outro", "Marcado como contatado");
                   }}
                 >
-                  Registrar contato
+                  Marcar como contatado
                 </Button>
               </div>
               <div className="space-y-2 border-t border-border pt-3">

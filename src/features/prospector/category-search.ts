@@ -7,7 +7,9 @@ export async function searchSelectedCategories(
   runSearch: (criteria: SearchCriteria, append?: boolean) => Promise<void>,
   onProgress: (current: number, total: number) => void = () => {},
 ) {
-  const terms = [...new Set(categories.map((term) => term.trim()).filter(Boolean))];
+  const unique = [...new Set(categories.map((term) => term.trim()).filter(Boolean))];
+  // Com termo livre o provedor pesquisa o termo (não a categoria): rodar por categoria repetiria a mesma consulta e gastaria N pesquisas.
+  const terms = location.term?.trim() ? unique.slice(0, 1) : unique;
   for (const [index, category] of terms.entries()) {
     onProgress(index + 1, terms.length);
     await runSearch({ ...location, category }, index > 0);

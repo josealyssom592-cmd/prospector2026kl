@@ -28,10 +28,7 @@ export function AuthLayout({
           </span>
           <span className="leading-tight">
             <span className="block text-base font-bold tracking-[-0.02em] text-foreground">
-              PROSPECTOR
-            </span>
-            <span className="mt-0.5 block text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
-              Apex SLS
+              Prospector
             </span>
           </span>
         </div>

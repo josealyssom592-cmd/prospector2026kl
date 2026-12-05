@@ -14,6 +14,7 @@ import { Route as CadastroRouteImport } from './routes/cadastro'
 import { Route as ConfiguracoesRouteImport } from './routes/configuracoes'
 import { Route as EntrarRouteImport } from './routes/entrar'
 import { Route as FollowUpsRouteImport } from './routes/follow-ups'
+import { Route as HistoricoRouteImport } from './routes/historico'
 import { Route as LeadsRouteImport } from './routes/leads'
 import { Route as OportunidadesRouteImport } from './routes/oportunidades'
 import { Route as PipelineRouteImport } from './routes/pipeline'
@@ -46,6 +47,11 @@ const EntrarRoute = EntrarRouteImport.update({
 const FollowUpsRoute = FollowUpsRouteImport.update({
   id: '/follow-ups',
   path: '/follow-ups',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const HistoricoRoute = HistoricoRouteImport.update({
+  id: '/historico',
+  path: '/historico',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LeadsRoute = LeadsRouteImport.update({
@@ -95,6 +101,7 @@ export interface FileRoutesByFullPath {
   '/configuracoes': typeof ConfiguracoesRoute
   '/entrar': typeof EntrarRoute
   '/follow-ups': typeof FollowUpsRoute
+  '/historico': typeof HistoricoRoute
   '/leads': typeof LeadsRoute
   '/oportunidades': typeof OportunidadesRoute
   '/pipeline': typeof PipelineRoute
@@ -110,6 +117,7 @@ export interface FileRoutesByTo {
   '/configuracoes': typeof ConfiguracoesRoute
   '/entrar': typeof EntrarRoute
   '/follow-ups': typeof FollowUpsRoute
+  '/historico': typeof HistoricoRoute
   '/leads': typeof LeadsRoute
   '/oportunidades': typeof OportunidadesRoute
   '/pipeline': typeof PipelineRoute
@@ -126,6 +134,7 @@ export interface FileRoutesById {
   '/configuracoes': typeof ConfiguracoesRoute
   '/entrar': typeof EntrarRoute
   '/follow-ups': typeof FollowUpsRoute
+  '/historico': typeof HistoricoRoute
   '/leads': typeof LeadsRoute
   '/oportunidades': typeof OportunidadesRoute
   '/pipeline': typeof PipelineRoute
@@ -143,6 +152,7 @@ export interface FileRouteTypes {
     | '/configuracoes'
     | '/entrar'
     | '/follow-ups'
+    | '/historico'
     | '/leads'
     | '/oportunidades'
     | '/pipeline'
@@ -158,6 +168,7 @@ export interface FileRouteTypes {
     | '/configuracoes'
     | '/entrar'
     | '/follow-ups'
+    | '/historico'
     | '/leads'
     | '/oportunidades'
     | '/pipeline'
@@ -173,6 +184,7 @@ export interface FileRouteTypes {
     | '/configuracoes'
     | '/entrar'
     | '/follow-ups'
+    | '/historico'
     | '/leads'
     | '/oportunidades'
     | '/pipeline'
@@ -189,6 +201,7 @@ export interface RootRouteChildren {
   ConfiguracoesRoute: typeof ConfiguracoesRoute
   EntrarRoute: typeof EntrarRoute
   FollowUpsRoute: typeof FollowUpsRoute
+  HistoricoRoute: typeof HistoricoRoute
   LeadsRoute: typeof LeadsRoute
   OportunidadesRoute: typeof OportunidadesRoute
   PipelineRoute: typeof PipelineRoute
@@ -234,6 +247,13 @@ declare module '@tanstack/react-router' {
       path: '/follow-ups'
       fullPath: '/follow-ups'
       preLoaderRoute: typeof FollowUpsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/historico': {
+      id: '/historico'
+      path: '/historico'
+      fullPath: '/historico'
+      preLoaderRoute: typeof HistoricoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/leads': {
@@ -301,6 +321,7 @@ const rootRouteChildren: RootRouteChildren = {
   ConfiguracoesRoute: ConfiguracoesRoute,
   EntrarRoute: EntrarRoute,
   FollowUpsRoute: FollowUpsRoute,
+  HistoricoRoute: HistoricoRoute,
   LeadsRoute: LeadsRoute,
   OportunidadesRoute: OportunidadesRoute,
   PipelineRoute: PipelineRoute,

@@ -1,3 +1,4 @@
+import { searchLabel } from "./effective-criteria";
 import { toast } from "sonner";
 import { withRequestTimeout } from "./request-timeout";
 import { shouldAutoContinue, updateContinuations } from "./continuation";
@@ -15,7 +16,12 @@ import {
 } from "react";
 import { businessSearchRepository } from "./repository";
 
-type SearchErrorCode = "vazio" | "amplo" | "timeout" | "rate-limit" | "rede" | "local" | "config" | "permissao" | "limite" | "auth" | "cursor";
+const SEARCH_ERROR_CODES = ["vazio", "amplo", "timeout", "rate-limit", "rede", "local", "config", "permissao", "limite", "auth", "cursor", "cota", "indisponivel"] as const;
+type SearchErrorCode = (typeof SEARCH_ERROR_CODES)[number];
+/** Códigos desconhecidos do servidor viram "rede" para a tela sempre ter uma dica válida. */
+export function asSearchErrorCode(code: string): SearchErrorCode {
+  return (SEARCH_ERROR_CODES as readonly string[]).includes(code) ? (code as SearchErrorCode) : "rede";
+}
 
 import type {
   Activity,
@@ -29,24 +35,14 @@ import type {
   SearchCriteria,
   SearchOutcome,
 } from "@/types";
-import { scopedKey } from "@/features/auth/user-storage";
+import { emptyState, parsePersisted, type Persisted } from "./persisted";
+import { dataKey } from "@/features/auth/user-storage";
+import { useAuth } from "@/features/auth/AuthProvider";
+import { useCloudPersistence, type CloudApi } from "@/features/cloud/useCloudPersistence";
+import { CloudUnavailable, DataLoading } from "@/components/cloud/CloudGate";
 
 const STORAGE_KEY = "prospector:v1";
 const CLIENT_TIMEOUT_MS = 90_000;
-
-type Persisted = {
-  leads: Lead[];
-  followUps: FollowUp[];
-  activities: Activity[];
-  savedSearches: SavedSearch[];
-  sales: Sale[];
-  monthlySalesGoal: number;
-  /** Seleção temporária de empresas (persiste entre pesquisas e recarregamentos). */
-  selection: Business[];
-  profile: { personalName: string; companyName: string };
-  /** E-mails preenchidos manualmente, por empresa (a busca de POIs não retorna e-mail). */
-  emails: Record<string, string>;
-};
 
 export type BatchSaveOptions = { tag?: string | undefined; status?: LeadStatus | undefined };
 export type BatchSaveResult = {
@@ -88,6 +84,10 @@ type Store = {
   runSearch: (criteria: SearchCriteria, append?: boolean) => Promise<void>;
   loadMore: () => Promise<void>;
   loadingMore: boolean;
+  /** Falha ao trazer o próximo lote da mesma pesquisa (não consome cota; pode tentar de novo). */
+  loadMoreError: string | null;
+  /** Muda a cada nova pesquisa intencional (não muda ao carregar mais páginas da mesma pesquisa). */
+  searchSession: number;
   clearSearch: () => void;
 
   openId: string | null;
@@ -104,7 +104,7 @@ type Store = {
   registerContact: (id: string, type: ContactType, note: string) => void;
   logHistory: (id: string, label: string) => void;
   completeFollowUp: (id: string) => void;
-  createFollowUp: (leadId: string, label: string, date: string) => void;
+  createFollowUp: (leadId: string, label: string, date: string, time?: string) => void;
   toggleFavorite: (id: string) => void;
   setNextAction: (id: string, action: string) => void;
   setTags: (id: string, tags: string[]) => void;
@@ -122,59 +122,15 @@ type Store = {
   setProfile: (profile: Persisted["profile"]) => void;
   emailOf: (business: Business) => string;
   setEmail: (business: Business, email: string) => void;
+  /** Sincronização com a conta (modo, estado e importação dos dados locais). */
+  cloud: CloudApi;
 };
 
 const StoreContext = createContext<Store | null>(null);
 
-const emptyState: Persisted = {
-  leads: [],
-  followUps: [],
-  activities: [],
-  savedSearches: [],
-  sales: [],
-  monthlySalesGoal: 0,
-  selection: [],
-  profile: { personalName: "", companyName: "" },
-  emails: {},
-};
-
-function parsePersisted(raw: string | null): Persisted {
-  if (!raw) return emptyState;
-  try {
-    const parsed = JSON.parse(raw) as Partial<Persisted>;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return emptyState;
-
-    // Dados antigos ou parcialmente gravados não podem derrubar a aplicação inteira.
-    // Cada coleção é validada separadamente para preservar o que ainda estiver íntegro.
-    return {
-      leads: Array.isArray(parsed.leads) ? parsed.leads : [],
-      followUps: Array.isArray(parsed.followUps) ? parsed.followUps : [],
-      activities: Array.isArray(parsed.activities) ? parsed.activities : [],
-      savedSearches: Array.isArray(parsed.savedSearches) ? parsed.savedSearches : [],
-      sales: Array.isArray(parsed.sales) ? parsed.sales : [],
-      monthlySalesGoal: typeof parsed.monthlySalesGoal === "number" && Number.isFinite(parsed.monthlySalesGoal) && parsed.monthlySalesGoal >= 0 ? parsed.monthlySalesGoal : 0,
-      selection: Array.isArray(parsed.selection) ? parsed.selection : [],
-      profile: parsed.profile && typeof parsed.profile === "object"
-        ? {
-            personalName: typeof parsed.profile.personalName === "string" ? parsed.profile.personalName : "",
-            companyName: typeof parsed.profile.companyName === "string" ? parsed.profile.companyName : "",
-          }
-        : { personalName: "", companyName: "" },
-      emails: parsed.emails && typeof parsed.emails === "object" && !Array.isArray(parsed.emails)
-        ? Object.fromEntries(Object.entries(parsed.emails).filter(([, v]) => typeof v === "string"))
-        : {},
-    };
-  } catch {
-    return emptyState;
-  }
-}
-function load(): Persisted {
-  if (typeof window === "undefined") return emptyState;
-  return parsePersisted(window.localStorage.getItem(scopedKey(STORAGE_KEY)));
-}
-
-function todayISO() {
-  return new Date().toISOString().slice(0, 10);
+/** Data de hoje no fuso do aparelho (toISOString usaria UTC e viraria o dia às 21h em Brasília). */
+export function todayISO(now = new Date()) {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
 function stamp() {
@@ -183,10 +139,14 @@ function stamp() {
 
 export function ProspectorProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<Persisted>(emptyState);
-  const [hydrated, setHydrated] = useState(false);
+  const { user } = useAuth();
+  // Supabase como fonte oficial; o navegador guarda só cache e pendências.
+  const { hydrated, cloud } = useCloudPersistence(user?.id ?? "", state, setState);
   const [openId, setOpenId] = useState<string | null>(null);
   const [openedBusiness, setOpenedBusiness] = useState<Business | Lead | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
+  const [searchSession, setSearchSession] = useState(0);
 
   const [search, setSearch] = useState<SearchState>({
     status: "idle",
@@ -197,19 +157,20 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
   });
 
   useEffect(() => {
-    setState(load());
-    setHydrated(true);
-  }, []);
-
-  useEffect(() => {
     if (!hydrated) return;
-    try { window.localStorage.setItem(scopedKey(STORAGE_KEY), JSON.stringify(state)); } catch { toast.error("Não foi possível salvar neste navegador. Exporte um backup antes de fechar a página."); }
-  }, [state, hydrated]);
+    try {
+      window.localStorage.setItem(dataKey(STORAGE_KEY), JSON.stringify(state));
+    } catch {
+      // No modo nuvem o cache é só um atalho; no modo local é a única cópia.
+      if (cloud.mode === "local") toast.error("Não foi possível salvar neste navegador. Exporte um backup antes de fechar a página.");
+    }
+  }, [state, hydrated, cloud.mode]);
 
   // Toda empresa abordada entra no registro permanente (nunca é removida dele).
   useEffect(() => {
     if (!hydrated) return;
-    registerContacted(state.leads.filter((l) => l.status !== "novo" || !!l.lastContact));
+    // Toda empresa salva fica excluída das próximas buscas desta conta, mesmo se o lead for removido.
+    registerContacted(state.leads);
   }, [state.leads, hydrated]);
   const runSearchRef = useRef<(c: SearchCriteria, append?: boolean, fill?: number) => Promise<void>>(async () => {});
   const continuationQueue = useRef<SearchCriteria[]>([]);
@@ -229,7 +190,8 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
   const historyEntry = (label: string) => ({ id: `${Date.now()}-${Math.random()}`, date: stamp(), label });
 
   const runSearch = useCallback(async (criteria: SearchCriteria, append = false, fill = 0) => {
-    if (!append) { searchGeneration.current++; continuationQueue.current = []; }
+    if (!append) { searchGeneration.current++; continuationQueue.current = []; setSearchSession(searchGeneration.current); }
+    setLoadMoreError(null);
     const generation = searchGeneration.current;
     if (append) setLoadingMore(true);
     else setSearch({ status: "loading", results: [], outcome: null, error: null, criteria });
@@ -242,6 +204,7 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
       if (generation !== searchGeneration.current) return;
       const timeout = /demorou|timeout/i.test((error as Error)?.message ?? "");
       setLoadingMore(false);
+      if (append) setLoadMoreError(timeout ? "O próximo lote demorou mais que o esperado." : "Não foi possível carregar o próximo lote.");
       setSearch((prev) => ({
         // Uma falha ao continuar não descarta nem esconde os resultados já exibidos.
         status: append && prev.results.length ? "success" : "error",
@@ -267,6 +230,7 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
 
     if (generation !== searchGeneration.current) return;
     if (!result.ok) {
+      if (append) setLoadMoreError(result.message || "Não foi possível carregar o próximo lote.");
       setSearch((prev) => ({
         status: append && prev.results.length ? "success" : "error",
         results: append ? prev.results : [],
@@ -276,7 +240,7 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
           ...(prev.outcome.coverage ? { coverage: { ...prev.outcome.coverage, notes: [...prev.outcome.coverage.notes, `Busca parcial: ${result.message}`] } } : {}),
         } : null,
         error: append && prev.results.length ? null : {
-          code: result.ok ? "rede" : result.code,
+          code: result.ok ? "rede" : asSearchErrorCode(result.code),
           message: result.ok ? "" : result.message,
           ...(!result.ok && result.detail ? { detail: result.detail } : {}),
         },
@@ -288,7 +252,7 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
     // Exclui leads já salvos (inclusive os que não estão visíveis) e resultados repetidos.
     const contactedSet = readContacted();
     const legacyQuick = typeof window !== "undefined" && window.location.pathname === "/rapido";
-    const savedLeads = typeof window !== "undefined" ? parsePersisted(window.localStorage.getItem(scopedKey(STORAGE_KEY))).leads : state.leads;
+    const savedLeads = typeof window !== "undefined" ? parsePersisted(window.localStorage.getItem(dataKey(STORAGE_KEY))).leads : state.leads;
     const savedKeys = establishmentKeySet(savedLeads);
     const seenKeys = new Set<string>();
     let savedLeadsRemoved = 0;
@@ -373,7 +337,7 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
           ...(criteria.locations?.length ? { locations: criteria.locations } : {}),
           country: criteria.country ?? "BR",
           ...(criteria.term ? { term: criteria.term } : {}),
-          query: criteria.term ? `${criteria.category} · ${criteria.term} em ${criteria.locations?.join(" · ") || criteria.city || criteria.state}` : `${criteria.category} em ${criteria.locations?.join(" · ") || criteria.city || criteria.state}`,
+          query: searchLabel(criteria),
           at: stamp(),
           results: outcome.total,
         },
@@ -529,6 +493,8 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
       runSearch,
       loadMore,
       loadingMore,
+      loadMoreError,
+      searchSession,
 
       clearSearch: () =>
         { searchGeneration.current++; continuationQueue.current=[]; setSearch({ status: "idle", results: [], outcome: null, error: null, criteria: null }); },
@@ -552,13 +518,14 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
         }
       },
       findById: (id: string) => {
+        // O lead salvo (estado vivo da carteira) tem prioridade sobre a cópia aberta no painel:
+        // senão status, notas e contatos editados voltam ao valor antigo na tela.
+        const saved = leads.find((l) => l.id === id || l.placeId === id);
+        if (saved) return saved;
         if (openedBusiness && (openedBusiness.id === id || openedBusiness.placeId === id)) {
           return openedBusiness;
         }
-        return (
-          leads.find((l) => l.id === id || l.placeId === id) ??
-          search.results.find((b) => b.id === id || b.placeId === id)
-        );
+        return search.results.find((b) => b.id === id || b.placeId === id);
       },
       isSaved: (id) => leads.some((l) => l.id === id || l.placeId === id),
       sourceName: businessSearchRepository.sourceName,
@@ -585,7 +552,7 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
             notes: "",
             lastContact: null,
             nextFollowUp: null,
-            history: [{ id: `${Date.now()}`, date: stamp(), label: "Lead salvo a partir do TomTom" }],
+            history: [{ id: `${Date.now()}`, date: stamp(), label: `Lead salvo a partir ${business.source === "Demonstração" ? "da demonstração (empresa fictícia)" : "do TomTom"}` }],
           };
           return {
             ...prev,
@@ -604,6 +571,8 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
           followUps: prev.followUps.filter((f) => f.leadId !== id),
         })),
       setStatus: (id, status) => {
+        // Reescolher o mesmo status não gera histórico nem atividade duplicados.
+        if (leads.find((l) => l.id === id)?.status === status) return;
         patchLead(id, (l) => ({
           ...l,
           status,
@@ -631,14 +600,15 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
         }));
         const fu = followUps.find((f) => f.id === id);
         const lead = leads.find((l) => l.id === fu?.leadId);
+        if (lead && fu) patchLead(lead.id, (l) => ({ ...l, history: [historyEntry(`Follow-up concluído: ${fu.label}`), ...l.history] }));
         pushActivity("Follow-up concluído", lead?.name ?? "Lead");
       },
-      createFollowUp: (leadId, label, date) => {
+      createFollowUp: (leadId, label, date, time = "") => {
         setState((prev) => ({
           ...prev,
           followUps: [
             ...prev.followUps,
-            { id: `f-${Date.now()}`, leadId, date: date || todayISO(), time: "09:00", label, done: false },
+            { id: `f-${Date.now()}`, leadId, date: date || todayISO(), time: /^[0-2]\d:[0-5]\d$/.test(time) ? time : "", label, done: false },
           ],
           leads: prev.leads.map((l) => (l.id === leadId ? { ...l, nextFollowUp: date || todayISO() } : l)),
         }));
@@ -655,9 +625,13 @@ export function ProspectorProvider({ children }: { children: ReactNode }) {
       setTags: (id, tags) => patchLead(id, (l) => ({ ...l, tags })),
       removeSavedSearch: (id) =>
         setState((prev) => ({ ...prev, savedSearches: prev.savedSearches.filter((s) => s.id !== id) })),
+      cloud,
     };
-  }, [state, search, openId, openedBusiness, runSearch, loadMore, loadingMore, patchLead, pushActivity]);
+  }, [state, search, openId, openedBusiness, runSearch, loadMore, loadingMore, loadMoreError, searchSession, patchLead, pushActivity, cloud]);
 
+  // Nenhuma tela de dados abre antes de a carteira da conta estar carregada.
+  if (cloud.mode === "unavailable") return <CloudUnavailable onRetry={cloud.retry} />;
+  if (!hydrated) return <DataLoading />;
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }
 

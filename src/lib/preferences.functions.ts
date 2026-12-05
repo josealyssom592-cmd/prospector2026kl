@@ -1,7 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-const schema = z.object({ country: z.enum(["BR", "US", "PT", "ES", "FR", "IT", "GB", "CA", "JP"]), countries: z.record(z.enum(["BR", "US", "PT", "ES", "FR", "IT", "GB", "CA", "JP"]), z.object({ style: z.string().min(1).max(200), language: z.enum(["auto", "pt", "pt-PT", "es", "fr", "it", "en"]) })) });
+// Os 7 destinos atuais + países de dados antigos (só leitura/legado).
+const PREF_COUNTRIES = ["BR", "PT", "IE", "FR", "IT", "MX", "ES", "US", "GB", "CA", "JP"] as const;
+const PATCH_COUNTRIES = ["BR", "PT", "IE", "FR", "IT", "MX", "ES", "US"] as const;
+const schema = z.object({ country: z.enum(PREF_COUNTRIES), countries: z.partialRecord(z.enum(PREF_COUNTRIES), z.object({ style: z.string().min(1).max(200), language: z.enum(["auto", "pt", "pt-PT", "es", "fr", "it", "en"]) })) });
 export const readProspectingPreferences = createServerFn({ method: "GET" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
   const { data, error } = await context.supabase.from("prospecting_preferences").select("selected_country,countries").eq("user_id", context.userId).maybeSingle();
   if (error) throw new Error("Não foi possível recuperar suas preferências salvas.");
@@ -13,7 +16,7 @@ export const saveProspectingPreferences = createServerFn({ method: "POST" }).mid
   return { ok: true };
 });
 export const patchProspectingPreferences = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
-  .validator((input: unknown) => z.object({ country: z.enum(["BR", "US", "PT", "ES", "FR", "IT"]).optional(), preferenceCountry: z.enum(["BR", "US", "PT", "ES", "FR", "IT"]).optional(), patch: z.object({ style: z.string().min(1).max(200).optional(), language: z.enum(["auto", "pt", "pt-PT", "es", "fr", "it", "en"]).optional() }).default({}) }).parse(input))
+  .validator((input: unknown) => z.object({ country: z.enum(PATCH_COUNTRIES).optional(), preferenceCountry: z.enum(PATCH_COUNTRIES).optional(), patch: z.object({ style: z.string().min(1).max(200).optional(), language: z.enum(["auto", "pt", "pt-PT", "es", "fr", "it", "en"]).optional() }).default({}) }).parse(input))
   .handler(async ({ data, context }) => {
     const { error } = await context.supabase.rpc("patch_prospecting_preferences", { ...(data.country ? { p_country: data.country } : {}), ...(data.preferenceCountry ? { p_preference_country: data.preferenceCountry } : {}), p_patch: data.patch });
     if (error) throw new Error("Preferências mantidas neste navegador; não foi possível sincronizar a conta.");

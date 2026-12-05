@@ -21,13 +21,13 @@ type Style = string;
 export const Route = createFileRoute("/trabalhar-leads")({
   head: () => ({
     meta: [
-      { title: "Trabalhar leads salvos | Prospector B2B" },
+      { title: "Trabalhar leads salvos | Prospector" },
       {
         name: "description",
         content:
           "Selecione seus leads salvos e percorra um por vez, com mensagem personalizada e WhatsApp aberto manualmente.",
       },
-      { property: "og:title", content: "Trabalhar leads salvos | Prospector B2B" },
+      { property: "og:title", content: "Trabalhar leads salvos | Prospector" },
       {
         property: "og:description",
         content: "Fluxo guiado para trabalhar os leads salvos que você escolher, um a um.",
@@ -126,7 +126,7 @@ function WorkSavedLeads() {
                   {l.category}
                   {l.city ? ` · ${l.city}` : ""}
                   {l.state ? ` - ${l.state}` : ""}
-                  {l.phone ? ` · ${formatPhone(l.phone)}` : ""}
+                  {l.phone ? ` · ${formatPhone(l.phone, l.country)}` : ""}
                 </span>
               </span>
               <span className="flex shrink-0 items-center gap-2">
@@ -181,7 +181,7 @@ function WorkSavedLeads() {
             {current.state ? ` - ${current.state}` : ""}
           </p>
           <p className="mt-1 text-sm text-muted-foreground">{ratingLabel(current)}</p>
-          <p className="text-sm font-medium text-foreground">{formatPhone(current.phone)}</p>
+          <p className="text-sm font-medium text-foreground">{formatPhone(current.phone, current.country)}</p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             <SiteBadge business={current} />
             <ScorePill score={current.score} />

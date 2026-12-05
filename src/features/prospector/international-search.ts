@@ -1,4 +1,4 @@
-import { COUNTRY_CONFIG } from "@/data/countries";
+import { countryConfig } from "@/data/countries";
 import { segmentsForCountry } from "@/data/segments";
 import type { ProspectCountry } from "@/types";
 
@@ -18,7 +18,7 @@ export function internationalTerms(country: ProspectCountry, category: string, n
   return [...new Set([category.trim(), ...aliases])].filter(Boolean).slice(0, 3);
 }
 export function internationalQuery(country: ProspectCountry, term: string, area: string, region: string) {
-  const config = COUNTRY_CONFIG[country];
+  const config = countryConfig(country);
   return { textQuery: `${term} ${config.prep} ${[area, region, config.localName].filter(Boolean).join(", ")}`, languageCode: config.locale, regionCode: country, pageSize: 20 };
 }
 export function belongsToCountry(components: { shortText?: string; types?: string[] }[], country: ProspectCountry) {

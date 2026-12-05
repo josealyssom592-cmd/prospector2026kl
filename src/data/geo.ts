@@ -1,7 +1,7 @@
 import { BRAZILIAN_STATES, STATES } from "@/data/brazil";
 
 /** Cidades por região (estado / região administrativa) de cada país atendido. */
-export type GeoCountry = "BR" | "US" | "PT" | "ES" | "FR" | "IT";
+export type GeoCountry = "BR" | "US" | "PT" | "ES" | "FR" | "IT" | "IE" | "MX";
 
 const US: Record<string, string[]> = {
   AL: ["Birmingham", "Montgomery", "Huntsville", "Mobile", "Tuscaloosa"],
@@ -129,19 +129,49 @@ const IT: Record<string, string[]> = {
   "Valle d'Aosta": ["Aosta"],
 };
 
+const IE: Record<string, string[]> = {
+  "Dublin": ["Dublin", "Dún Laoghaire", "Swords", "Tallaght", "Blanchardstown", "Lucan"],
+  "Cork": ["Cork", "Cobh", "Mallow"], "Galway": ["Galway"], "Limerick": ["Limerick"], "Waterford": ["Waterford"],
+  "Louth": ["Drogheda", "Dundalk"], "Kildare": ["Naas", "Newbridge", "Maynooth"], "Meath": ["Navan", "Ashbourne"],
+  "Wicklow": ["Bray", "Greystones", "Wicklow"], "Wexford": ["Wexford"], "Kilkenny": ["Kilkenny"], "Sligo": ["Sligo"],
+  "Westmeath": ["Athlone", "Mullingar"], "Kerry": ["Tralee", "Killarney"], "Clare": ["Ennis"], "Tipperary": ["Clonmel"],
+  "Donegal": ["Letterkenny"], "Mayo": ["Castlebar"],
+};
+
+const MX: Record<string, string[]> = {
+  "Ciudad de México": ["Ciudad de México"],
+  "Estado de México": ["Toluca", "Naucalpan", "Ecatepec", "Tlalnepantla", "Nezahualcóyotl"],
+  "Jalisco": ["Guadalajara", "Zapopan", "Tlaquepaque", "Puerto Vallarta"],
+  "Nuevo León": ["Monterrey", "San Pedro Garza García", "Guadalupe", "Apodaca"],
+  "Puebla": ["Puebla"], "Querétaro": ["Querétaro"], "Yucatán": ["Mérida"], "Aguascalientes": ["Aguascalientes"],
+  "Guanajuato": ["León", "Guanajuato", "Irapuato", "Celaya"], "Quintana Roo": ["Cancún", "Playa del Carmen", "Tulum"],
+  "Baja California": ["Tijuana", "Mexicali", "Ensenada"], "Chihuahua": ["Chihuahua", "Ciudad Juárez"],
+  "Veracruz": ["Veracruz", "Xalapa"], "Sonora": ["Hermosillo"], "Coahuila": ["Saltillo", "Torreón"],
+  "San Luis Potosí": ["San Luis Potosí"], "Sinaloa": ["Culiacán", "Mazatlán"], "Oaxaca": ["Oaxaca de Juárez"],
+  "Michoacán": ["Morelia"], "Morelos": ["Cuernavaca"], "Tabasco": ["Villahermosa"], "Chiapas": ["Tuxtla Gutiérrez"], "Guerrero": ["Acapulco"],
+};
+
 const BR: Record<string, string[]> = Object.fromEntries(STATES.map((uf) => [uf, BRAZILIAN_STATES[uf].areas]));
 
-const GEO: Record<GeoCountry, Record<string, string[]>> = { BR, US, PT, ES, FR, IT };
+const GEO: Record<GeoCountry, Record<string, string[]>> = { BR, US, PT, ES, FR, IT, IE, MX };
+/** Países sem lista local de cidades: nenhuma sugestão, cidade digitada livremente. */
+const geoOf = (country: string): Record<string, string[]> => (GEO as Record<string, Record<string, string[]>>)[country] ?? {};
 
 export type CityOption = { city: string; region: string };
 
-export function regionsOf(country: GeoCountry): string[] {
-  return Object.keys(GEO[country]);
+/** Cidades planejadas de uma região, na ordem curada (maiores primeiro). Vazio se a região não existe. */
+export function regionCities(country: string, region: string): string[] {
+  return [...(geoOf(country)[region] ?? [])];
+}
+
+export function regionsOf(country: string): string[] {
+  return Object.keys(geoOf(country));
 }
 
 /** Cidades do país; filtradas pela região quando informada. Sem repetições. */
-export function citiesOf(country: GeoCountry, region?: string): CityOption[] {
-  const entries = region && GEO[country][region] ? [[region, GEO[country][region]] as const] : Object.entries(GEO[country]);
+export function citiesOf(country: string, region?: string): CityOption[] {
+  const geo = geoOf(country);
+  const entries = region && geo[region] ? [[region, geo[region]] as const] : Object.entries(geo);
   const seen = new Set<string>();
   const out: CityOption[] = [];
   for (const [r, cities] of entries) {
@@ -156,7 +186,7 @@ export function citiesOf(country: GeoCountry, region?: string): CityOption[] {
 }
 
 /** Região de uma cidade, quando ela pertence a uma única região conhecida. */
-export function regionOfCity(country: GeoCountry, city: string): string | null {
-  const matches = Object.entries(GEO[country]).filter(([, cities]) => cities.includes(city)).map(([r]) => r);
+export function regionOfCity(country: string, city: string): string | null {
+  const matches = Object.entries(geoOf(country)).filter(([, cities]) => cities.includes(city)).map(([r]) => r);
   return matches.length === 1 ? matches[0] ?? null : null;
 }

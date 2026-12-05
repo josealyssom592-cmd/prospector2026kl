@@ -1,12 +1,10 @@
 import { useMemo, useState } from "react";
-import { Link } from "@tanstack/react-router";
-import { CheckCircle2, Download, Loader2, Mail, MessageCircle, Save, Trash2, X } from "lucide-react";
-import { copyEmails, exportEmailsCsv } from "@/components/prospector/EmailTools";
+import { CheckCircle2, Mail, MessageCircle, Trash2, X } from "lucide-react";
+import { copyEmails } from "@/components/prospector/EmailTools";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import {
@@ -19,72 +17,20 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { BulkMessagesDialog } from "@/components/prospector/BulkMessagesDialog";
-import { formatPhone, whatsappLink } from "@/features/prospector/format";
-import { useProspector, type BatchSaveResult } from "@/features/prospector/store";
-import type { Business, LeadStatus } from "@/types";
+import { useProspector } from "@/features/prospector/store";
+import type { Business } from "@/types";
 
 export function selectionLabel(count: number) {
   return `${count} ${count === 1 ? "selecionada" : "selecionadas"}`;
-}
-
-const csvValue = (v: string | number | null | undefined) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-
-function exportSelection(selection: Business[]) {
-  const header = [
-    "empresa",
-    "categoria",
-    "cidade",
-    "estado",
-    "telefone",
-    "website",
-    "instagram",
-    "whatsapp",
-    "score",
-    "status",
-  ];
-  const rows = selection.map((b) =>
-    [
-      b.name,
-      b.category,
-      b.city,
-      b.state,
-      formatPhone(b.phone),
-      b.website,
-      b.instagram,
-      whatsappLink(b.phone) ?? "",
-      b.score,
-      "selecionada",
-    ]
-      .map(csvValue)
-      .join(","),
-  );
-  const csv = [header.join(","), ...rows].join("\n");
-  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "selecionadas-prospector.csv";
-  a.click();
-  URL.revokeObjectURL(url);
-  toast.success(`${selection.length} empresas exportadas.`);
 }
 
 /** Barra fixa com as ações em lote da seleção. */
 export function SelectionBar() {
   const { selection, clearSelection, emailOf } = useProspector();
   const [listOpen, setListOpen] = useState(false);
-  const [saveOpen, setSaveOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [messagesOpen, setMessagesOpen] = useState(false);
-  const [result, setResult] = useState<BatchSaveResult | null>(null);
 
   if (selection.length === 0) return null;
 
@@ -106,34 +52,16 @@ export function SelectionBar() {
               <MessageCircle className="size-4" aria-hidden />
               Enviar mensagens
             </Button>
-            <Button size="sm" variant="outline" className="h-10" onClick={() => setSaveOpen(true)}>
-              <Save className="size-4" aria-hidden />
-              Salvar {selection.length}
-            </Button>
-            <Button size="sm" variant="outline" className="h-10" onClick={() => exportSelection(selection)}>
-              <Download className="size-4" aria-hidden />
-              <span className="hidden sm:inline">Exportar</span>
-            </Button>
             <Button size="sm" variant="outline" className="h-10" onClick={() => void copyEmails(selection, emailOf)}>
               <Mail className="size-4" aria-hidden />
               Copiar e-mails
-            </Button>
-            <Button size="sm" variant="outline" className="h-10" onClick={() => exportEmailsCsv(selection, emailOf)}>
-              <Download className="size-4" aria-hidden />
-              <span className="hidden sm:inline">CSV de e-mails</span>
-            </Button>
-            <Button size="sm" variant="ghost" className="h-10" onClick={() => setClearOpen(true)}>
-              <Trash2 className="size-4" aria-hidden />
-              <span className="hidden sm:inline">Limpar</span>
             </Button>
           </div>
         </div>
       </div>
 
       <BulkMessagesDialog open={messagesOpen} onOpenChange={setMessagesOpen} />
-      <SelectionSheet open={listOpen} onOpenChange={setListOpen} onSave={() => setSaveOpen(true)} />
-      <SaveSelectionDialog open={saveOpen} onOpenChange={setSaveOpen} onDone={setResult} />
-      <ResultDialog result={result} onOpenChange={() => setResult(null)} />
+      <SelectionSheet open={listOpen} onOpenChange={setListOpen} onClear={() => setClearOpen(true)} />
 
       <AlertDialog open={clearOpen} onOpenChange={setClearOpen}>
         <AlertDialogContent>
@@ -164,11 +92,11 @@ export function SelectionBar() {
 function SelectionSheet({
   open,
   onOpenChange,
-  onSave,
+  onClear,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
-  onSave: () => void;
+  onClear: () => void;
 }) {
   const { selection, deselectMany } = useProspector();
   const [term, setTerm] = useState("");
@@ -330,128 +258,12 @@ function SelectionSheet({
               Remover {marked.length} selecionadas
             </Button>
           ) : null}
-          <Button className="h-11 flex-1" onClick={onSave} disabled={selection.length === 0}>
-            <Save className="size-4" aria-hidden />
-            Salvar {selection.length} leads
+          <Button variant="ghost" className="h-11 flex-1" onClick={onClear} disabled={selection.length === 0}>
+            <Trash2 className="size-4" aria-hidden />
+            Limpar seleção
           </Button>
         </div>
       </SheetContent>
     </Sheet>
-  );
-}
-
-/** Confirmação do salvamento em lote, com tag e status inicial. */
-function SaveSelectionDialog({
-  open,
-  onOpenChange,
-  onDone,
-}: {
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-  onDone: (result: BatchSaveResult) => void;
-}) {
-  const { selection, saveSelected } = useProspector();
-  const [tag, setTag] = useState("");
-  const [status, setStatus] = useState<LeadStatus>("novo");
-  const [saving, setSaving] = useState(false);
-
-  const submit = () => {
-    if (saving) return;
-    setSaving(true);
-    try {
-      const result = saveSelected({ tag: tag.trim() || undefined, status });
-      onOpenChange(false);
-      setTag("");
-      onDone(result);
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Salvar leads</DialogTitle>
-          <DialogDescription>
-            {selectionLabel(selection.length)} serão salvas no seu CRM. Empresas já salvas não são duplicadas.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="lote-tag">Tag (opcional)</Label>
-            <Input
-              id="lote-tag"
-              className="h-11"
-              value={tag}
-              onChange={(e) => setTag(e.target.value)}
-              placeholder="Ex.: Campanha Setembro"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>Status inicial</Label>
-            <Select value={status} onValueChange={(v) => setStatus(v as LeadStatus)}>
-              <SelectTrigger className="h-11">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="novo">Novo</SelectItem>
-                <SelectItem value="contatado">Contatado</SelectItem>
-                <SelectItem value="interessado">Interessado</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" className="h-11" onClick={() => onOpenChange(false)}>
-            Cancelar
-          </Button>
-          <Button className="h-11" onClick={submit} disabled={saving || selection.length === 0}>
-            {saving ? <Loader2 className="size-4 animate-spin" aria-hidden /> : null}
-            {saving ? `Salvando ${selection.length} leads…` : `Salvar ${selection.length} leads`}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/** Resumo do lote salvo. */
-function ResultDialog({
-  result,
-  onOpenChange,
-}: {
-  result: BatchSaveResult | null;
-  onOpenChange: (v: boolean) => void;
-}) {
-  return (
-    <Dialog open={!!result} onOpenChange={(v) => !v && onOpenChange(false)}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Leads salvos</DialogTitle>
-          <DialogDescription>{result?.selected ?? 0} empresas processadas.</DialogDescription>
-        </DialogHeader>
-        <ul className="space-y-2 text-sm text-foreground">
-          <li>✅ {result?.created ?? 0} novos leads</li>
-          <li>ℹ️ {result?.duplicates ?? 0} já estavam salvos</li>
-          {result && result.failed.length > 0 ? (
-            <li className="text-destructive">
-              ⚠️ {result.failed.length} falharam: {result.failed.map((f) => f.name).join(", ")} (continuam
-              selecionadas para tentar novamente)
-            </li>
-          ) : null}
-        </ul>
-        <DialogFooter>
-          <Button variant="outline" className="h-11" onClick={() => onOpenChange(false)}>
-            Fechar
-          </Button>
-          <Button className="h-11" asChild>
-            <Link to="/leads" onClick={() => onOpenChange(false)}>
-              Ver meus leads
-            </Link>
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

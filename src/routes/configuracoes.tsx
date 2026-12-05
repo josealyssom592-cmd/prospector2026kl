@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useState } from "react";
-import { createCompleteBackup, parseBackup, restoreCompleteBackup, recoveryStorageKey } from "@/features/prospector/backup";
+import { createCompleteBackup, parseBackup, recoveryStorageKey, type CompleteBackup } from "@/features/prospector/backup";
+import { restoreInBrowser } from "@/features/cloud/restore-flow";
 import { useAuth } from "@/features/auth/AuthProvider";
 import { AUTH_ROUTES } from "@/features/auth/auth-core";
 import { ACCENTS, applyAccent, readAccent, type AccentId } from "@/features/prospector/accent";
@@ -13,9 +14,10 @@ import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { InstallAppCard } from "@/components/prospector/InstallApp";
+import { InstallAppSettings } from "@/components/prospector/InstallApp";
 import { toCsv } from "@/features/prospector/generators";
 import { useProspector } from "@/features/prospector/store";
+import { CloudDataPanel, RestoreBackupDialog, type RestoreRequest } from "@/components/cloud/CloudPanels";
 import { PageHeader, SourceNotice } from "@/features/prospector/ui";
 import { Textarea } from "@/components/ui/textarea";
 import { buildMessages, buildSecondMessages } from "@/features/prospector/generators";
@@ -24,16 +26,18 @@ import {
   type BuiltinKey,
 } from "@/features/prospector/templates";
 import type { Business } from "@/types";
+import { ReopenOnboardingButton } from "@/components/prospector/OnboardingCard";
+import { DeleteAccountSection } from "@/components/prospector/DeleteAccountSection";
 
 export const Route = createFileRoute("/configuracoes")({
   head: () => ({
     meta: [
-      { title: "Configurações | Prospector B2B" },
+      { title: "Configurações | Prospector" },
       {
         name: "description",
         content: "Ajuste tema, preferências de busca, exportação de dados e origem das informações de empresas.",
       },
-      { property: "og:title", content: "Configurações | Prospector B2B" },
+      { property: "og:title", content: "Configurações | Prospector" },
       { property: "og:description", content: "Tema, preferências de busca e exportação dos seus leads." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -47,7 +51,7 @@ function AccountSection() {
   return (
     <Section
       title="Conta"
-      description="Seus leads, follow-ups e vendas ficam vinculados a esta conta neste navegador."
+      description="Seus leads, follow-ups e vendas ficam vinculados a esta conta."
     >
       <p className="text-sm text-muted-foreground">
         Conectado como{" "}
@@ -65,6 +69,14 @@ function AccountSection() {
           Sair da conta
         </Button>
       </div>
+    </Section>
+  );
+}
+
+function CloudSection() {
+  return (
+    <Section title="Dados na nuvem" description="Onde seus dados ficam salvos e importação dos dados guardados neste navegador.">
+      <CloudDataPanel />
     </Section>
   );
 }
@@ -101,7 +113,7 @@ function Pref({
 }
 
 function Configuracoes() {
-  const { leads, profile, setProfile } = useProspector();
+  const { leads, profile, setProfile, cloud } = useProspector();
   const { mode, selectMode } = useDisplayMode();
   const [pendingMode, setPendingMode] = useState<DisplayMode | null>(null);
   const activeMode = pendingMode ?? mode;
@@ -117,13 +129,18 @@ function Configuracoes() {
     } catch { toast.error("Não foi possível criar o backup; os dados locais foram preservados."); }
   };
 
+  const [restoreRequest, setRestoreRequest] = useState<RestoreRequest>(null);
+  // Modo navegador grava aqui e recarrega; com a conta sincronizada, prévia e mesclagem na conta.
+  const startRestore = (backup: CompleteBackup, recovery: boolean) => {
+    if (cloud.mode === "cloud") return setRestoreRequest({ backup, recovery });
+    if (cloud.mode !== "local") return void toast.error("Aguarde a conexão com a sua conta para restaurar o backup.");
+    restoreInBrowser(window.localStorage, backup, { success: (m) => toast.success(m), failure: (m) => toast.error(m), reload: () => window.location.reload() });
+  };
   const restoreBackup = async (file?: File) => {
     if (!file) return;
     try {
       if (file.size > 20_000_000) throw new Error("Backup excede 20 MB.");
-      restoreCompleteBackup(window.localStorage, parseBackup(await file.text()));
-      toast.success("Backup restaurado. Recarregando o Prospector…");
-      window.location.reload();
+      startRestore(parseBackup(await file.text()), false);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível restaurar o backup.");
     }
@@ -151,8 +168,11 @@ function Configuracoes() {
     <div className="space-y-6">
       <PageHeader title="Configurações" subtitle="Aparência, preferências e seus dados." />
 
-      <InstallAppCard />
+      <InstallAppSettings />
 
+      <Section title="Tutorial" description="Reabra o checklist de primeiros passos. O progresso fica salvo na sua conta.">
+        <ReopenOnboardingButton />
+      </Section>
       <Section title="Modo de exibição" description="Você pode mudar esse modo quando quiser.">
         <div className="grid gap-3 sm:grid-cols-2">
           {([{ value: "desktop", label: "Modo PC", Icon: Computer }, { value: "mobile", label: "Modo celular", Icon: Smartphone }] as const).map(({ value, label, Icon }) => <button key={value} type="button" aria-pressed={activeMode === value} onClick={() => setPendingMode(value)} className={`flex min-h-16 items-center gap-3 rounded-lg border p-4 text-left ${activeMode === value ? "border-primary bg-primary/5 ring-1 ring-primary" : "border-border hover:border-primary/50"}`}><Icon className="size-5 text-primary" /><span className="font-medium">{label}</span></button>)}
@@ -179,24 +199,36 @@ function Configuracoes() {
             <Input
               id="personal-name"
               value={profile.personalName}
-              placeholder="Ex.: José Peixoto"
+              placeholder="Seu nome"
               onChange={(event) => setProfile({ ...profile, personalName: event.target.value })}
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="company-name">Nome da empresa</Label>
+            <Label htmlFor="company-name">Nome da minha empresa (opcional)</Label>
             <Input
               id="company-name"
               value={profile.companyName}
-              placeholder="Ex.: Apex SLS"
+              maxLength={200}
+              placeholder="Deixe em branco se não quiser usar"
               onChange={(event) => setProfile({ ...profile, companyName: event.target.value })}
             />
+            <div className="flex items-center gap-2 pt-1">
+              <Switch
+                id="include-company"
+                checked={!!profile.includeCompany}
+                disabled={!profile.companyName.trim()}
+                onCheckedChange={(on) => setProfile({ ...profile, includeCompany: on })}
+              />
+              <Label htmlFor="include-company" className="text-sm font-normal">Incluir o nome da minha empresa nas mensagens</Label>
+            </div>
+            <p className="text-xs text-muted-foreground">É a sua empresa (quem prospecta), não a empresa pesquisada. Desligado ou em branco: as mensagens não mostram nenhuma empresa sua.</p>
           </div>
         </div>
         <p className="text-xs text-muted-foreground">As alterações são salvas automaticamente neste navegador.</p>
       </Section>
 
       <AccountSection />
+      <CloudSection />
       <TemplatesSection />
 
       <AppearanceSection />
@@ -216,11 +248,11 @@ function Configuracoes() {
             try {
               const raw = window.localStorage.getItem(recoveryStorageKey());
               if (!raw) return void toast.error("Nenhuma restauração anterior disponível.");
-              restoreCompleteBackup(window.localStorage, parseBackup(raw));
-              window.location.reload();
+              startRestore(parseBackup(raw), true);
             } catch { toast.error("Não foi possível recuperar os dados anteriores."); }
           }}>Recuperar antes da restauração</Button>
           <input id="prospector-backup-file" type="file" accept="application/json,.json" className="hidden" onChange={(event) => { void restoreBackup(event.target.files?.[0]); event.currentTarget.value = ""; }} />
+          <RestoreBackupDialog request={restoreRequest} onClose={() => setRestoreRequest(null)} />
           <Button variant="outline" size="sm" onClick={exportAll}>
             <Download className="size-4" aria-hidden />
             Exportar leads em CSV
@@ -229,6 +261,9 @@ function Configuracoes() {
         <p className="text-xs text-muted-foreground">{leads.length} leads neste navegador. O backup não apaga os dados locais.</p>
       </Section>
 
+      <Section title="Excluir conta" description="Exclusão definitiva da conta e de todos os dados vinculados.">
+        <DeleteAccountSection />
+      </Section>
       <Section title="Origem dos dados" description="De onde vêm as informações das empresas.">
         <SourceNotice />
       </Section>

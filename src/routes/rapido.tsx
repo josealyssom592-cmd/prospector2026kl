@@ -1,6 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowRight, BookmarkCheck, BookmarkPlus, Copy, Loader2, MessageCircle, Monitor, Phone } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookmarkCheck, BookmarkPlus, CheckCircle2, Copy, Loader2, MessageCircle, MessageSquareText, Monitor } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -15,13 +15,13 @@ import type { Business } from "@/types";
 export const Route = createFileRoute("/rapido")({
   head: () => ({
     meta: [
-      { title: "Prospecção rápida no celular | Prospector B2B" },
+      { title: "Prospecção rápida no celular | Prospector" },
       {
         name: "description",
         content:
           "Processe muitos leads pelo celular: veja empresa, score e oportunidade e dispare WhatsApp, mensagem ou site em um toque.",
       },
-      { property: "og:title", content: "Prospecção rápida no celular | Prospector B2B" },
+      { property: "og:title", content: "Prospecção rápida no celular | Prospector" },
       {
         property: "og:description",
         content: "Um lead por vez, botões grandes e avanço imediato para o próximo lead prioritário.",
@@ -34,7 +34,7 @@ export const Route = createFileRoute("/rapido")({
 });
 
 function QuickProspecting() {
-  const { search, saveLead, isSaved, openLead, loadMore, loadingMore } = useProspector();
+  const { search, saveLead, isSaved, openLead, loadMore, loadingMore, logHistory, registerContact, findById } = useProspector();
   const [index, setIndex] = useState(0);
   const [msgFor, setMsgFor] = useState<Business | null>(null);
   const [siteFor, setSiteFor] = useState<Business | null>(null);
@@ -50,6 +50,14 @@ function QuickProspecting() {
       ),
     [search.results],
   );
+
+  // Nova pesquisa (primeiro resultado diferente) volta ao início da fila; "carregar mais" mantém a posição.
+  const firstId = search.results[0]?.id;
+  const lastFirst = useRef(firstId);
+  useEffect(() => {
+    if (lastFirst.current !== firstId) setIndex(0);
+    lastFirst.current = firstId;
+  }, [firstId]);
 
   const current = queue[Math.min(index, Math.max(queue.length - 1, 0))];
 
@@ -70,9 +78,11 @@ function QuickProspecting() {
     );
   }
 
-  const wa = whatsappLink(current.phone);
+  const wa = whatsappLink(current.phone, current.country);
   const saved = isSaved(current.id);
   const priority = priorityFor(current.score);
+  const found = findById(current.id);
+  const contacted = !!(found && "lastContact" in found && found.lastContact);
 
   return (
     <div className="space-y-5">
@@ -102,13 +112,13 @@ function QuickProspecting() {
           <ScoreBar score={current.score} />
           <p className="text-sm text-muted-foreground">{opportunityHeadline(current)}</p>
           <p className="text-sm text-muted-foreground">{ratingLabel(current)}</p>
-          <p className="text-sm font-medium text-foreground">{formatPhone(current.phone)}</p>
+          <p className="text-sm font-medium text-foreground">{formatPhone(current.phone, current.country)}</p>
         </div>
 
         <div className="grid gap-2 sm:grid-cols-2">
           {wa ? (
             <Button className="h-12" asChild>
-              <a href={wa} target="_blank" rel="noreferrer">
+              <a href={wa} target="_blank" rel="noreferrer" onClick={() => { if (saved) logHistory(current.id, "WhatsApp aberto (envio não confirmado)"); }}>
                 <MessageCircle className="size-5" aria-hidden />
                 WhatsApp
               </a>
@@ -120,7 +130,7 @@ function QuickProspecting() {
             </Button>
           )}
           <Button className="h-12" variant="outline" onClick={() => setMsgFor(current)}>
-            <Phone className="size-5" aria-hidden />
+            <MessageSquareText className="size-5" aria-hidden />
             Mensagem
           </Button>
           <Button className="h-12" variant="outline" onClick={() => setSiteFor(current)}>
@@ -145,7 +155,7 @@ function QuickProspecting() {
             <Button
               variant="ghost"
               className="h-12 flex-1"
-              onClick={() => void copyText(current.phone!, "Telefone copiado.")}
+              onClick={() => void copyText(formatPhone(current.phone, current.country), "Telefone copiado.")}
             >
               <Copy className="size-4" aria-hidden />
               Copiar telefone
@@ -157,7 +167,25 @@ function QuickProspecting() {
         </div>
 
         <Button
-          className="h-14 w-full text-base"
+          variant={contacted ? "secondary" : "outline"}
+          className="h-12 w-full"
+          disabled={contacted}
+          onClick={() => {
+            if (!saved) saveLead(current);
+            registerContact(current.id, "outro", "Marcado como contatado no modo rápido");
+            toast.success("Marcado como contatado. Esta empresa não volta nas próximas buscas.");
+          }}
+        >
+          <CheckCircle2 className="size-5" aria-hidden />
+          {contacted ? "Contato registrado" : "Marcar como contatado"}
+        </Button>
+
+        <div className="flex gap-2">
+        <Button variant="outline" className="h-14 shrink-0 px-4" disabled={index === 0} onClick={() => setIndex((i) => Math.max(0, i - 1))} aria-label="Lead anterior">
+          <ArrowLeft className="size-5" aria-hidden />
+        </Button>
+        <Button
+          className="h-14 flex-1 text-base"
           disabled={index >= queue.length - 1 && (!search.outcome?.nextPageToken || loadingMore)}
           onClick={() => {
             if (index < queue.length - 1) setIndex((i) => Math.min(i + 1, queue.length - 1));
@@ -168,9 +196,10 @@ function QuickProspecting() {
           {index >= queue.length - 1 && search.outcome?.nextPageToken ? (loadingMore ? "Buscando mais leads…" : "Buscar mais leads") : index >= queue.length - 1 ? "Fim dos resultados disponíveis" : "Próximo lead"}
           {index < queue.length - 1 ? <ArrowRight className="size-5" aria-hidden /> : null}
         </Button>
+        </div>
       </Card>
 
-      <SourceNotice />
+      <SourceNotice country={current.country ?? "BR"} />
 
       <MessageDialog business={msgFor} onOpenChange={(open) => !open && setMsgFor(null)} />
       <CreateSiteDialog business={siteFor} onOpenChange={(open) => !open && setSiteFor(null)} />

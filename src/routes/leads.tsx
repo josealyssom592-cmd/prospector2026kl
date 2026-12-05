@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useDebounced } from "@/hooks/use-debounced";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Download, Mail, Search, Upload } from "lucide-react";
+import { Mail, Search } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { EmailField, EmailSelectionBar } from "@/components/prospector/EmailTools";
 import { toast } from "sonner";
@@ -9,9 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { toCsv } from "@/features/prospector/generators";
-import { importLeadsCsv } from "@/features/prospector/csv";
-import { formatPhone } from "@/features/prospector/format";
+import { formatPhone, leadLocation } from "@/features/prospector/format";
+import { countryFlag, countryName } from "@/data/countries";
 import { useProspector } from "@/features/prospector/store";
 import { EmptyState, PageHeader, ScorePill, SiteBadge, SourceNotice, StatusBadge } from "@/features/prospector/ui";
 import { LEAD_STATUSES, type LeadStatus } from "@/types";
@@ -19,13 +18,13 @@ import { LEAD_STATUSES, type LeadStatus } from "@/types";
 export const Route = createFileRoute("/leads")({
   head: () => ({
     meta: [
-      { title: "Meus leads salvos | Prospector B2B" },
+      { title: "Meus leads salvos | Prospector" },
       {
         name: "description",
-        content: "Lista completa dos leads salvos, com status, score, contato e exportação em CSV.",
+        content: "Lista completa dos leads salvos, com status, score, país e contato.",
       },
-      { property: "og:title", content: "Meus leads salvos | Prospector B2B" },
-      { property: "og:description", content: "Gerencie seus leads salvos, status e exportação em CSV." },
+      { property: "og:title", content: "Meus leads salvos | Prospector" },
+      { property: "og:description", content: "Gerencie seus leads salvos, status e contatos." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
@@ -33,19 +32,10 @@ export const Route = createFileRoute("/leads")({
   component: Leads,
 });
 
-function download(name: string, content: string) {
-  const url = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = name;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
 const PAGE = 50;
 
 function Leads() {
-  const { leads, openLead, importLeads, emailOf } = useProspector();
+  const { leads, openLead, emailOf } = useProspector();
   const [picked, setPicked] = useState<Record<string, boolean>>({});
   const togglePick = (id: string) => setPicked((p) => ({ ...p, [id]: !p[id] }));
   const pickedLeads = leads.filter((l) => picked[l.id]);
@@ -59,40 +49,33 @@ function Leads() {
   const debouncedTerm = useDebounced(term);
   const [status, setStatus] = useState<LeadStatus | "todos">("todos");
   const [sort, setSort] = useState<"score" | "nome" | "recente">("score");
-  const fileRef = useRef<HTMLInputElement | null>(null);
+  const [country, setCountry] = useState<string>("todos");
+  // Só oferece o filtro de país quando a carteira tem leads de mais de um país.
+  const countries = useMemo(() => [...new Set(leads.map((l) => l.country ?? "BR"))].sort((a, b) => (a === "BR" ? -1 : b === "BR" ? 1 : countryName(a).localeCompare(countryName(b), "pt-BR"))), [leads]);
 
   const rows = useMemo(() => {
     const t = debouncedTerm.trim().toLowerCase();
     return leads
       .filter((l) => (status === "todos" ? true : l.status === status))
+      .filter((l) => (country === "todos" ? true : (l.country ?? "BR") === country))
       .filter((l) =>
         t
-          ? [l.name, l.category, l.city ?? "", l.neighborhood ?? ""].some((v) => v.toLowerCase().includes(t))
+          ? [l.name, l.category, l.city ?? "", l.neighborhood ?? "", countryName(l.country ?? "BR")].some((v) => v.toLowerCase().includes(t))
           : true,
       )
       .sort((a, b) =>
         sort === "score" ? b.score - a.score : sort === "nome" ? a.name.localeCompare(b.name) : b.savedAt.localeCompare(a.savedAt),
       );
-  }, [leads, debouncedTerm, status, sort]);
+  }, [leads, debouncedTerm, status, sort, country]);
   const [limit, setLimit] = useState(PAGE);
-  useEffect(() => setLimit(PAGE), [debouncedTerm, status, sort]);
+  useEffect(() => setLimit(PAGE), [debouncedTerm, status, sort, country]);
   const shown = rows.slice(0, limit);
-
-  const importCsv = async (file: File) => {
-    try {
-      const imported = importLeadsCsv(await file.text());
-      const result = importLeads(imported);
-      toast.success(`${result.created} leads importados; ${result.duplicates} duplicados preservados sem alteração.`);
-    } catch {
-      toast.error("Não foi possível ler este arquivo CSV.");
-    }
-  };
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Meus leads"
-        subtitle="Tudo que você salvou, com status e contato — armazenado no seu navegador."
+        subtitle="Tudo que você salvou, com status e contato — salvo na sua conta."
         actions={
           <>
             <Button asChild className="h-11 sm:h-9" disabled={leads.length === 0}>
@@ -102,35 +85,11 @@ function Leads() {
               <Mail className="size-4" aria-hidden />
               Selecionar todos com e-mail
             </Button>
-            <Button variant="outline" className="h-11 sm:h-9" onClick={() => fileRef.current?.click()}>
-              <Upload className="size-4" aria-hidden />
-              Importar CSV
-            </Button>
-            <Button
-              variant="outline"
-              className="h-11 sm:h-9"
-              disabled={leads.length === 0}
-              onClick={() => download("leads-prospector.csv", toCsv(leads))}
-            >
-              <Download className="size-4" aria-hidden />
-              Exportar CSV
-            </Button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".csv,text/csv"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void importCsv(file);
-                e.target.value = "";
-              }}
-            />
           </>
         }
       />
 
-      <Card className="grid gap-3 border-border/70 bg-muted/30 p-4 sm:grid-cols-3">
+      <Card className={`grid gap-3 border-border/70 bg-muted/30 p-4 ${countries.length > 1 ? "sm:grid-cols-2 lg:grid-cols-4" : "sm:grid-cols-3"}`}>
         <div className="relative sm:col-span-1">
           <Search className="absolute top-3.5 left-3 size-4 text-muted-foreground sm:top-2.5" aria-hidden />
           <Input
@@ -153,6 +112,21 @@ function Leads() {
             ))}
           </SelectContent>
         </Select>
+        {countries.length > 1 ? (
+          <Select value={country} onValueChange={setCountry}>
+            <SelectTrigger className="h-11 sm:h-9" aria-label="Filtrar por país">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="todos">Todos os países</SelectItem>
+              {countries.map((c) => (
+                <SelectItem key={c} value={c}>
+                  {countryFlag(c)} {countryName(c)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : null}
         <Select value={sort} onValueChange={(v) => setSort(v as typeof sort)}>
           <SelectTrigger className="h-11 sm:h-9">
             <SelectValue />
@@ -192,10 +166,8 @@ function Leads() {
                 <Checkbox checked={!!picked[l.id]} onCheckedChange={() => togglePick(l.id)} aria-label={`Selecionar ${l.name}`} className="mt-0.5 size-5" />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-foreground">{l.name}</p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {l.category}
-                    {l.city ? ` · ${l.city}` : ""}
-                    {l.state ? ` - ${l.state}` : ""}
+                  <p className="break-words text-xs text-muted-foreground">
+                    {l.category} · {leadLocation(l)}
                   </p>
                 </div>
                 <ScorePill score={l.score} />
@@ -204,7 +176,7 @@ function Leads() {
                 <StatusBadge status={l.status} />
                 <SiteBadge business={l} />
               </div>
-              <p className="text-xs text-muted-foreground">{formatPhone(l.phone)}</p>
+              <p className="text-xs text-muted-foreground">{formatPhone(l.phone, l.country)}</p>
               <EmailField business={l} />
               {l.nextAction ? (
                 <p className="text-xs font-medium text-foreground">Próxima ação: {l.nextAction}</p>
@@ -240,9 +212,9 @@ function Leads() {
                     <p className="text-xs text-muted-foreground">{l.category}</p>
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">
-                    {[l.city, l.state].filter(Boolean).join(" - ") || "Não informado"}
+                    {leadLocation(l)}
                   </td>
-                  <td className="px-4 py-3 text-muted-foreground">{formatPhone(l.phone)}</td>
+                  <td className="px-4 py-3 text-muted-foreground">{formatPhone(l.phone, l.country)}</td>
                   <td className="min-w-48 px-4 py-3"><EmailField business={l} /></td>
                   <td className="px-4 py-3">
                     <SiteBadge business={l} />

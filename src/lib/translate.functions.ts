@@ -65,7 +65,7 @@ export const translateMessages = createServerFn({ method: "POST" })
       }, signal ? { signal } : undefined);
       const content = res.choices[0]?.message?.content;
       const raw = typeof content === "string" ? content : "";
-      const parsed = z.object({ translations: z.array(z.string()) }).parse(JSON.parse(raw));
+      const parsed = z.object({ translations: z.array(z.string().max(8000)).max(40) }).parse(JSON.parse(raw));
       if (parsed.translations.length !== data.texts.length) throw new Error("count mismatch");
       const prose = parsed.translations.map((text) => data.context ? [data.context.company, data.context.category, data.context.city].filter((value): value is string => !!value).reduce((result, value) => result.replaceAll(value, ""), text) : text);
       if (!data.legacy && !validMessageLanguage(prose, data.lang)) throw new Error("Idioma incorreto na resposta gerada.");

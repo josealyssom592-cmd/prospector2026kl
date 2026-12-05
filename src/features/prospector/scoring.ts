@@ -30,6 +30,54 @@ const RELEVANT = [
   "hotel",
   "pousada",
   "loja",
+  // Termos equivalentes nos países atendidos (en/fr/it/es), pois a fonte devolve a categoria no idioma local.
+  "barber",
+  "hair",
+  "salon",
+  "beauty",
+  "coiff",
+  "parrucch",
+  "peluquer",
+  "clinic",
+  "clínic",
+  "clinique",
+  "dentist",
+  "dentaire",
+  "dental",
+  "dentale",
+  "restaur",
+  "ristor",
+  "trattor",
+  "pizz",
+  "gym",
+  "fitness",
+  "palestra",
+  "gimnas",
+  "veterin",
+  "lawyer",
+  "avocat",
+  "avvocat",
+  "abogad",
+  "garage",
+  "officina",
+  "taller",
+  "real estate",
+  "immobili",
+  "inmobili",
+  "architect",
+  "archit",
+  "arquitect",
+  "account",
+  "comptab",
+  "commercialist",
+  "contab",
+  "hôtel",
+  "albergo",
+  "hostal",
+  "shop",
+  "boutique",
+  "negozio",
+  "tienda",
 ];
 
 export function isRelevantCategory(category: string) {
@@ -48,7 +96,7 @@ export function scoreBusiness(
 
   if (!business.website) factors.push({ label: "Site não informado na fonte", points: 30 });
   if (business.phone) factors.push({ label: "Telefone disponível", points: 15 });
-  if (normalizePhone(business.phone)) factors.push({ label: "WhatsApp provável", points: 10 });
+  if (normalizePhone(business.phone, business.country)) factors.push({ label: "WhatsApp provável", points: 10 });
   if (business.rating !== null && business.rating > 4.5)
     factors.push({ label: `Nota ${business.rating.toFixed(1)} na fonte`, points: 10 });
   if (business.reviews !== null && business.reviews > 100)
@@ -76,6 +124,18 @@ export function scoreBusiness(
 
 export type Priority = "quente" | "media" | "baixa";
 
+/** Explicação do score: nível (alta/média/baixa), frase curta e os sinais reais que somaram e faltaram. */
+export function scoreExplanation(business: Pick<Business, "score" | "scoreFactors" | "website" | "phone">) {
+  const level = business.score >= 80 ? "alta" : business.score >= 60 ? "média" : "baixa";
+  const factors = Array.isArray(business.scoreFactors) ? [...business.scoreFactors].sort((a, b) => b.points - a.points) : [];
+  const top = factors.slice(0, 2).map((f) => f.label.toLocaleLowerCase("pt-BR"));
+  const missing: string[] = [];
+  if (business.website) missing.push("já tem site informado (menos urgência)");
+  if (!business.phone) missing.push("sem telefone na fonte");
+  const basic = top.length ? `Oportunidade ${level}: ${top.join(" e ")}.` : `Oportunidade ${level}: poucos sinais disponíveis na fonte.`;
+  return { level, basic, factors, missing };
+}
+
 export function priorityFor(score: number): {
   key: Priority;
   label: string;
@@ -92,14 +152,14 @@ export function opportunityHeadline(business: Business) {
   if (!business.website) signals.push("sem site informado");
   else signals.push("site encontrado");
   if (business.phone) signals.push("telefone");
-  if (normalizePhone(business.phone)) signals.push("WhatsApp provável");
+  if (normalizePhone(business.phone, business.country)) signals.push("WhatsApp provável");
   if (business.rating !== null && business.rating >= 4.5) signals.push("boa reputação");
   if (business.reviews !== null && business.reviews > 100) signals.push("muitas avaliações");
   return signals.join(" + ");
 }
 
 export function mainOpportunity(business: Business) {
-  if (!business.website && normalizePhone(business.phone))
+  if (!business.website && normalizePhone(business.phone, business.country))
     return "Criar site e abordar direto pelo WhatsApp";
   if (!business.website) return "Criar a primeira presença online da empresa";
   if (business.rating !== null && business.rating >= 4.5)

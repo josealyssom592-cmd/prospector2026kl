@@ -23,6 +23,8 @@ import {
 } from "@/features/prospector/format";
 import { usEmailMailto } from "@/features/prospector/us-messages";
 import { useProspector } from "@/features/prospector/store";
+import { countryFlag, countryName } from "@/data/countries";
+import { scoreExplanation } from "@/features/prospector/scoring";
 import { ScoreBar, SourceNotice, StatusBadge, copyText } from "@/features/prospector/ui";
 import { LEAD_STATUSES, type Business, type ContactType, type Lead, type LeadStatus } from "@/types";
 
@@ -93,7 +95,7 @@ const contactTypes: { value: ContactType; label: string }[] = [
 function LeadActionBar({ business }: { business: Business | Lead }) {
   const [msgFor, setMsgFor] = useState<Business | null>(null);
   const [siteFor, setSiteFor] = useState<Business | null>(null);
-  const wa = whatsappLink(business.phone);
+  const wa = whatsappLink(business.phone, business.country);
 
   return (
     <div className="grid shrink-0 grid-cols-2 gap-2 border-t border-border bg-card p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:grid-cols-3 md:hidden">
@@ -125,12 +127,9 @@ function LeadActionBar({ business }: { business: Business | Lead }) {
 
 /** Detalhe da empresa/lead: painel lateral no desktop, tela completa no celular. */
 export function LeadWorkspace() {
-  const { openId, openedBusiness, openLead, findById } = useProspector();
-  const business = openId
-    ? openedBusiness && (openedBusiness.id === openId || openedBusiness.placeId === openId)
-      ? openedBusiness
-      : findById(openId)
-    : undefined;
+  const { openId, openLead, findById } = useProspector();
+  // findById devolve o lead salvo atualizado (ou a empresa aberta, se ainda não salva).
+  const business = openId ? findById(openId) : undefined;
 
   return (
     <Sheet open={!!business} onOpenChange={(open) => !open && openLead(null)}>
@@ -144,7 +143,7 @@ export function LeadWorkspace() {
               <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-primary">Detalhes da empresa</p>
               <SheetTitle className="min-w-0 break-words pr-10 text-xl leading-snug tracking-tight sm:text-lg">{business.name || "Não informado"}</SheetTitle>
               <SheetDescription className="min-w-0 break-words pr-6 text-sm leading-relaxed">
-                {[business.category, business.city, business.state].filter(Boolean).join(" · ") || "Não informado"}
+                {[business.category, business.city, business.state, business.country && business.country !== "BR" ? `${countryFlag(business.country)} ${countryName(business.country)}` : null].filter(Boolean).join(" · ") || "Não informado"}
               </SheetDescription>
             </SheetHeader>
             <ScrollArea className="min-h-0 min-w-0 flex-1">
@@ -181,6 +180,7 @@ function LeadDetail({ business }: { business: Business | Lead }) {
   const [contactNote, setContactNote] = useState("");
   const [fuLabel, setFuLabel] = useState("");
   const [fuDate, setFuDate] = useState("");
+  const [fuTime, setFuTime] = useState("");
   const [details, setDetails] = useState<PlaceDetails | null>(null);
   const [loadingDetails, setLoadingDetails] = useState(false);
 
@@ -205,7 +205,7 @@ function LeadDetail({ business }: { business: Business | Lead }) {
     };
   }, [business]);
 
-  const wa = whatsappLink(business.phone);
+  const wa = whatsappLink(business.phone, business.country);
   const kit = buildKit(business);
   const leadFollowUps = (followUps ?? []).filter((f) => f.leadId === business.id);
   const score = typeof business.score === "number" && !isNaN(business.score) ? business.score : 0;
@@ -228,6 +228,7 @@ function LeadDetail({ business }: { business: Business | Lead }) {
           {lead ? <StatusBadge status={leadStatus} /> : null}
         </div>
         <ScoreBar score={score} className="h-2" />
+        <p className="text-sm text-foreground">{scoreExplanation({ score, scoreFactors, website: business.website, phone: business.phone }).basic}</p>
         {scoreFactors.length > 0 ? (
           <ul className="min-w-0 space-y-1.5 break-words text-xs text-muted-foreground">
             {scoreFactors.map((f) => (
@@ -235,6 +236,10 @@ function LeadDetail({ business }: { business: Business | Lead }) {
             ))}
           </ul>
         ) : null}
+        {scoreExplanation({ score, scoreFactors, website: business.website, phone: business.phone }).missing.map((m) => (
+          <p key={m} className="text-xs text-muted-foreground">− {m}</p>
+        ))}
+        <p className="text-[11px] text-muted-foreground">Calculado só com dados devolvidos pela fonte; nada é estimado ou inventado.</p>
       </section>
 
       <PlaceGallery business={business} />
@@ -281,16 +286,21 @@ function LeadDetail({ business }: { business: Business | Lead }) {
           </div>
 
           <div className="space-y-0.5">
-            <dt className="text-xs text-muted-foreground">Estado</dt>
+            <dt className="text-xs text-muted-foreground">Estado/região</dt>
             <dd className="text-foreground break-words">
               {business.state?.trim() || "Não informado"}
             </dd>
           </div>
 
           <div className="space-y-0.5">
+            <dt className="text-xs text-muted-foreground">País</dt>
+            <dd className="text-foreground break-words">{countryFlag(business.country ?? "BR")} {countryName(business.country ?? "BR")}</dd>
+          </div>
+
+          <div className="space-y-0.5">
             <dt className="text-xs text-muted-foreground">Telefone</dt>
             <dd className="text-foreground">
-              {business.phone ? formatPhone(business.phone) : "Não informado"}
+              {business.phone ? formatPhone(business.phone, business.country) : "Não informado"}
             </dd>
           </div>
 
@@ -338,7 +348,7 @@ function LeadDetail({ business }: { business: Business | Lead }) {
             value={business.instagram ?? "Não informado"}
             href={business.instagram}
           />
-          <Row icon={<MessageCircle className="size-3.5" />} value={whatsappLabel(business.phone)} />
+          <Row icon={<MessageCircle className="size-3.5" />} value={whatsappLabel(business.phone, business.country)} />
 
           {business.country === "US" && business.email ? (
             <div className="min-w-0 pt-1">
@@ -367,7 +377,7 @@ function LeadDetail({ business }: { business: Business | Lead }) {
               </Button>
             ) : null}
             {wa ? (
-              <Button size="sm" variant="outline" asChild title={whatsappLabel(business.phone)}>
+              <Button size="sm" variant="outline" asChild title={whatsappLabel(business.phone, business.country)}>
                 <a href={wa} target="_blank" rel="noreferrer">
                   Abrir WhatsApp
                 </a>
@@ -509,13 +519,15 @@ function LeadDetail({ business }: { business: Business | Lead }) {
                 <Label>Novo follow-up</Label>
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <Input value={fuLabel} onChange={(e) => setFuLabel(e.target.value)} placeholder="Ex.: retornar ligação" />
-                  <Input type="date" value={fuDate} onChange={(e) => setFuDate(e.target.value)} className="sm:w-44" />
+                  <Input type="date" value={fuDate} onChange={(e) => setFuDate(e.target.value)} className="sm:w-44" aria-label="Data do follow-up" />
+                  <Input type="time" value={fuTime} onChange={(e) => setFuTime(e.target.value)} className="sm:w-32" aria-label="Horário (opcional)" title="Horário (opcional)" />
                   <Button
                     disabled={!fuLabel.trim()}
                     onClick={() => {
-                      createFollowUp(lead.id, fuLabel.trim(), fuDate);
+                      createFollowUp(lead.id, fuLabel.trim(), fuDate, fuTime);
                       setFuLabel("");
                       setFuDate("");
+                      setFuTime("");
                     }}
                   >
                     Agendar
@@ -583,7 +595,7 @@ function LeadDetail({ business }: { business: Business | Lead }) {
         </TabsContent>
       </Tabs>
 
-      <SourceNotice className="min-w-0 break-words" />
+      <SourceNotice className="min-w-0 break-words" country={business.country ?? "BR"} />
 
       <CreateSiteDialog business={siteFor} onOpenChange={(open) => !open && setSiteFor(null)} />
       <MessageDialog business={msgFor} onOpenChange={(open) => !open && setMsgFor(null)} />

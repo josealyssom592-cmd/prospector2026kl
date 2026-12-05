@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 export type SiteAudit = {
   url: string;
@@ -49,12 +50,13 @@ function textOf(re: RegExp, html: string) {
 }
 
 export const auditWebsite = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
   .validator((data: { url: string }) => {
     const raw = String(data?.url ?? "").trim();
     if (!raw || raw.length > 2048) throw new Error("Endereço vazio ou muito longo.");
     return { url: raw };
   })
-  .handler(async ({ data }): Promise<SiteAuditResult> => {
+  .handler(async ({ data, context }): Promise<SiteAuditResult> => {
     const { validateSiteUrl, fetchPublicSite, readLimitedHtml } = await import("./site-audit-security.server");
     let target: URL;
     try {
@@ -68,7 +70,7 @@ export const auditWebsite = createServerFn({ method: "POST" })
     const startedAt = Date.now();
     try {
       const { enforceOperationLimit } = await import("./operation-limit.server");
-      await enforceOperationLimit("audit");
+      await enforceOperationLimit("audit", context.userId);
       const { response, finalUrl } = await fetchPublicSite(target.href, AbortSignal.timeout(TIMEOUT_MS));
       const responseMs = Date.now() - startedAt;
       const html = await readLimitedHtml(response, MAX_BYTES);

@@ -4,57 +4,38 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useInstallApp } from "@/features/pwa/useInstallApp";
 
-/** Bloco principal "Baixe nosso aplicativo" — página inicial. */
-export function InstallAppCard() {
-  const { canPrompt, install, installed, instructions } = useInstallApp();
+/**
+ * Convite único: a faixa do topo (dispensável). Em Configurações fica só a opção de instalar,
+ * sem convite, para quem dispensou a faixa. Instalado: apenas informa o estado.
+ */
+export function installSurfaces(state: { installed: boolean; dismissed: boolean; canPrompt: boolean }) {
+  return {
+    strip: !state.installed && !state.dismissed,
+    settings: state.installed ? ("installed" as const) : state.canPrompt ? ("prompt" as const) : ("instructions" as const),
+  };
+}
+
+/** Linha compacta em Configurações: instalar quando quiser, ou ver como instalar neste navegador. */
+export function InstallAppSettings() {
+  const { canPrompt, install, installed, instructions, dismissed } = useInstallApp();
   const [showHelp, setShowHelp] = useState(false);
-
-  if (installed) {
-    return (
-      <Card className="flex-row items-center gap-3 p-4">
-        <CheckCircle2 className="size-5 shrink-0 text-success" aria-hidden />
-        <p className="text-sm text-muted-foreground">Você já está usando o aplicativo instalado.</p>
-      </Card>
-    );
-  }
-
+  const mode = installSurfaces({ installed, dismissed, canPrompt }).settings;
   return (
-    <Card className="gap-4 p-5">
-      <div className="flex items-start gap-4">
-        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
-          <Smartphone className="size-5" aria-hidden />
-        </span>
-        <div className="min-w-0 space-y-1">
-          <h2 className="text-base font-semibold text-foreground">Baixe nosso aplicativo</h2>
-          <p className="text-sm text-muted-foreground">
-            Tenha o Prospector sempre à mão e acesse suas prospecções rapidamente.
-          </p>
+    <Card className="gap-3 p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        {mode === "installed" ? <CheckCircle2 className="size-5 shrink-0 text-success" aria-hidden /> : <Smartphone className="size-5 shrink-0 text-primary" aria-hidden />}
+        <div className="min-w-0 flex-1">
+          <h2 className="text-sm font-semibold text-foreground">Aplicativo</h2>
+          <p className="text-xs text-muted-foreground">{mode === "installed" ? "Você já está usando o aplicativo instalado." : "Instale o Prospector neste dispositivo para abrir mais rápido."}</p>
         </div>
-      </div>
-
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <Button
-          className="h-12 sm:w-auto"
-          onClick={() => {
-            if (canPrompt) void install();
-            else setShowHelp(true);
-          }}
-        >
-          <Download className="size-4" aria-hidden />
-          Baixar aplicativo
-        </Button>
-        {!canPrompt ? (
-          <Button variant="ghost" className="h-12 sm:w-auto" onClick={() => setShowHelp((v) => !v)}>
-            Como instalar
+        {mode === "installed" ? null : (
+          <Button size="sm" variant="outline" onClick={() => (mode === "prompt" ? void install() : setShowHelp((v) => !v))} aria-expanded={mode === "instructions" ? showHelp : undefined}>
+            <Download className="size-4" aria-hidden />
+            {mode === "prompt" ? "Instalar" : "Como instalar"}
           </Button>
-        ) : null}
+        )}
       </div>
-
-      {showHelp && !canPrompt ? (
-        <p className="rounded-md border border-border bg-muted/40 p-3 text-sm text-muted-foreground">
-          {instructions}
-        </p>
-      ) : null}
+      {showHelp && mode === "instructions" ? <p className="rounded-md border border-border bg-muted/40 p-3 text-xs text-muted-foreground">{instructions}</p> : null}
     </Card>
   );
 }
@@ -64,7 +45,7 @@ export function InstallAppStrip() {
   const { canPrompt, install, installed, instructions, dismissed, dismiss } = useInstallApp();
   const [showHelp, setShowHelp] = useState(false);
 
-  if (installed || dismissed) return null;
+  if (!installSurfaces({ installed, dismissed, canPrompt }).strip) return null;
 
   return (
     <div className="border-b border-border bg-muted/40 px-4 py-2">
@@ -92,32 +73,6 @@ export function InstallAppStrip() {
           <p className="w-full text-xs text-muted-foreground">{instructions}</p>
         ) : null}
       </div>
-    </div>
-  );
-}
-
-/** Item de menu / barra lateral. */
-export function InstallAppMenuItem({ className }: { className?: string }) {
-  const { canPrompt, install, installed, instructions } = useInstallApp();
-  const [showHelp, setShowHelp] = useState(false);
-
-  if (installed) return null;
-
-  return (
-    <div className={className}>
-      <Button
-        variant="outline"
-        size="sm"
-        className="w-full justify-start"
-        onClick={() => {
-          if (canPrompt) void install();
-          else setShowHelp((v) => !v);
-        }}
-      >
-        <Smartphone className="size-4" aria-hidden />
-        <span className="truncate">Instalar aplicativo</span>
-      </Button>
-      {showHelp && !canPrompt ? <p className="mt-2 text-xs text-muted-foreground">{instructions}</p> : null}
     </div>
   );
 }

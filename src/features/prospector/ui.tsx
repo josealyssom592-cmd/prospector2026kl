@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import type { Business, LeadStatus } from "@/types";
 import { siteLabel } from "./format";
+import { countryName } from "@/data/countries";
 
 export async function copyText(text: string, message: string) {
   try {
@@ -93,7 +94,7 @@ export function ScorePill({ score }: { score: number }) {
 }
 
 /** Atribuição obrigatória da fonte oficial utilizada. */
-export function SourceNotice({ className, country = "BR" }: { className?: string; country?: string }) {
+export function SourceNotice({ className, country }: { className?: string; country?: string }) {
   return (
     <p className={cn("text-xs text-muted-foreground", className)}>
       Dados de estabelecimentos ©{" "}
@@ -105,7 +106,7 @@ export function SourceNotice({ className, country = "BR" }: { className?: string
       >
         TomTom Search API
       </a>
-      {country === "US" ? ". Resultados nos Estados Unidos (en-US). Cobertura" : country !== "BR" ? `. Somente resultados em ${({ PT: "Portugal", ES: "Espanha", FR: "França", IT: "Itália" } as Record<string, string>)[country] ?? country}. Cobertura` : ". Somente resultados no Brasil (pt-BR). Cobertura"} conforme o retorno oficial do TomTom — não é a lista
+      {country ? `. Somente resultados em ${countryName(country)}. Cobertura` : ". Resultados restritos ao país escolhido em cada busca. Cobertura"} conforme o retorno oficial do TomTom — não é a lista
       completa de empresas da cidade. A busca consulta o TomTom sob demanda; este projeto não mantém um catálogo
       permanente nem uma atualização diária de empresas. Os dados retornados não são armazenados para formar uma base
       persistente.

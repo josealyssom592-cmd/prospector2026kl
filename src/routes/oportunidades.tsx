@@ -17,13 +17,13 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 export const Route = createFileRoute("/oportunidades")({
   head: () => ({
     meta: [
-      { title: "Oportunidades sem site | Prospector B2B" },
+      { title: "Oportunidades sem site | Prospector" },
       {
         name: "description",
         content:
           "Ranking das melhores oportunidades: empresas sem site informado, com telefone e alto potencial de fechar um projeto.",
       },
-      { property: "og:title", content: "Oportunidades sem site | Prospector B2B" },
+      { property: "og:title", content: "Oportunidades sem site | Prospector" },
       {
         property: "og:description",
         content: "Ranking de empresas sem site informado e com contato disponível.",
@@ -74,6 +74,9 @@ function Oportunidades() {
     [pool, active],
   );
 
+  // A TomTom não fornece nota: o filtro de avaliação só aparece se algum item tiver nota real.
+  const hasRatings = pool.some((b) => b.rating !== null);
+  const visibleFilters = filters.filter((f) => f.key !== "bem-avaliada" || hasRatings);
   const toggle = (key: FilterKey) =>
     setActive((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
   const quickItems = useMemo(() => newOpportunities(search.results, leads, readContacted()).filter((b) => opportunityMatches(b, quickFilters)).sort((a, b) => b.score - a.score), [search.results, leads, quickFilters]);
@@ -89,7 +92,7 @@ function Oportunidades() {
       {mode === "rapido" ? <QuickOpportunitySearch filters={quickFilters} onFiltersChange={setQuickFilters} /> : null}
 
       {mode === "atual" ? <div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0">
-        {filters.map((f) => (
+        {visibleFilters.map((f) => (
           <Button variant="outline"
             key={f.key}
             type="button"

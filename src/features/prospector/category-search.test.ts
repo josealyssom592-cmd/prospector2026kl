@@ -5,16 +5,18 @@ import { CATEGORY_LABELS } from "./osmCategories";
 import { segmentsForCountry } from "@/data/segments";
 
 describe("categorias unificadas da Prospecção", () => {
-  it("pesquisa todas as categorias selecionadas sem alterar cidade, bairro, estado ou termo", async () => {
+  it("pesquisa todas as categorias selecionadas sem alterar cidade, bairro ou estado", async () => {
     const run = vi.fn(async () => {});
-    await searchSelectedCategories(["eletricista", "encanador", "energia solar"], {
-      country: "BR", city: "Pinheiros, São Paulo", state: "SP", locations: ["Pinheiros, São Paulo"], term: "São Jorge",
-    }, run);
+    await searchSelectedCategories(["eletricista", "encanador"], { country: "BR", city: "Pinheiros, São Paulo", state: "SP", locations: ["Pinheiros, São Paulo"] }, run);
     expect(run.mock.calls).toEqual([
-      [{ category: "eletricista", country: "BR", city: "Pinheiros, São Paulo", state: "SP", locations: ["Pinheiros, São Paulo"], term: "São Jorge" }, false],
-      [{ category: "encanador", country: "BR", city: "Pinheiros, São Paulo", state: "SP", locations: ["Pinheiros, São Paulo"], term: "São Jorge" }, true],
-      [{ category: "energia solar", country: "BR", city: "Pinheiros, São Paulo", state: "SP", locations: ["Pinheiros, São Paulo"], term: "São Jorge" }, true],
+      [{ category: "eletricista", country: "BR", city: "Pinheiros, São Paulo", state: "SP", locations: ["Pinheiros, São Paulo"] }, false],
+      [{ category: "encanador", country: "BR", city: "Pinheiros, São Paulo", state: "SP", locations: ["Pinheiros, São Paulo"] }, true],
     ]);
+  });
+  it("com termo livre faz uma única pesquisa (o provedor pesquisa o termo; repetir gastaria N unidades)", async () => {
+    const run = vi.fn(async () => {});
+    await searchSelectedCategories(["eletricista", "encanador", "energia solar"], { country: "BR", city: "Pinheiros, São Paulo", state: "SP", term: "São Jorge" }, run);
+    expect(run.mock.calls).toEqual([[{ category: "eletricista", country: "BR", city: "Pinheiros, São Paulo", state: "SP", term: "São Jorge" }, false]]);
   });
   it("preserva as categorias do seletor removido e todas as subcategorias existentes", () => {
     const terms = categoryGroups("BR", true).flatMap((group) => group.options.map((option) => option.term));

@@ -134,7 +134,8 @@ export const EU_SEGMENTS: Record<EuropeCountry, ProspectSegment[]> = Object.from
 
 /** Lista de segmentos usada na tela para o país escolhido. */
 export function segmentsForCountry(country: string): ProspectSegment[] {
-  if (country === "US") return US_SEGMENTS;
+  if (country === "US" || country === "IE") return US_SEGMENTS;
+  if (country === "MX") return EU_SEGMENTS.ES;
   if (country in EU_SEGMENTS) return EU_SEGMENTS[country as EuropeCountry];
   return PROSPECT_SEGMENTS;
 }

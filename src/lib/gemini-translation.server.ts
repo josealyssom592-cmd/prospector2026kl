@@ -33,7 +33,7 @@ export function geminiRequestBody(data: GeminiTranslationInput) {
   };
 }
 export function parseGeminiTranslation(payload: unknown, data: GeminiTranslationInput) {
-  const interaction = z.object({ status: z.literal("completed"), steps: z.array(z.object({ type: z.string(), content: z.array(z.object({ type: z.string(), text: z.string().optional() }).passthrough()).optional() }).passthrough()) }).parse(payload);
+  const interaction = z.object({ status: z.literal("completed"), steps: z.array(z.object({ type: z.string().max(100), content: z.array(z.object({ type: z.string().max(100), text: z.string().max(200000).optional() }).passthrough()).max(100).optional() }).passthrough()).max(100) }).parse(payload);
   const output = interaction.steps.filter((step) => step.type === "model_output").at(-1);
   const text = (output?.content ?? []).filter((item) => item.type === "text").map((item) => item.text ?? "").join("");
   const parsed = z.object({ translations: z.array(z.string().min(1).max(12000)) }).parse(JSON.parse(text));

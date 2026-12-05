@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "prospector-prospecotr",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [".claude/dev-prospecotr.mjs"],
+      "port": 8080
+    }
+  ]
+}

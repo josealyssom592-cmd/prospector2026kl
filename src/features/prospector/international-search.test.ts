@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COUNTRY_CONFIG } from "@/data/countries";
+import { countryConfig } from "@/data/countries";
 import { belongsToCountry, internationalQuery, internationalTerms } from "./international-search";
 import { normalizePhone, whatsappLink } from "./format";
 import { regionsOf, regionOfCity } from "@/data/geo";
@@ -14,7 +14,7 @@ describe("prospecção internacional", () => {
     expect(query.languageCode).toBe(locale);
     expect(query.regionCode).toBe(country);
     expect(query.textQuery).toContain(city);
-    expect(query.textQuery).toContain(COUNTRY_CONFIG[country].localName);
+    expect(query.textQuery).toContain(countryConfig(country).localName);
     expect(query.pageSize).toBe(20);
   });
   it("Portugal usa sinônimos portugueses de barbearia", () => expect(internationalTerms("PT", "barbearia")).toEqual(["barbearia", "barbeiro", "salão de barbeiro"]));

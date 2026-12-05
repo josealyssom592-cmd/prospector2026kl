@@ -37,3 +37,10 @@ dist-ssr
 .env.*
 !.env.example
 .dev.vars
+
+# Saída de build da Vercel (gerada localmente)
+.vercel
+*.pem
+*.key
+*.p12
+secrets/

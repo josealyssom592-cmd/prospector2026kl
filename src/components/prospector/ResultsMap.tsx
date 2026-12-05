@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import "@tomtom-international/web-sdk-maps/dist/maps.css";
+import "maplibre-gl/dist/maplibre-gl.css";
 import type { Business } from "@/types";
-import { MAP_KEY_MISSING_MESSAGE, mapUnavailableReason } from "@/features/prospector/map-config";
+import { MAP_KEY_MISSING_MESSAGE, mapUnavailableReason, tomtomRasterStyle } from "@/features/prospector/map-config";
 
 /** Limite de marcadores renderizados para manter o mapa fluido. */
 const MAX_MARKERS = 60;
@@ -10,20 +10,9 @@ const MAP_UNAVAILABLE = mapUnavailableReason(TOMTOM_MAP_KEY);
 const DEFAULT_CENTER: [number, number] = [-51.93, -14.24];
 const RADIUS_OPTIONS = [1, 5, 10, 25] as const;
 
-type MapInstance = {
-  remove: () => void;
-  on: (event: "load", listener: () => void) => void;
-  isStyleLoaded: () => boolean;
-  getSource: (id: string) => { setData: (data: GeoJSON.Feature<GeoJSON.Polygon>) => void } | undefined;
-  addSource: (id: string, source: { type: "geojson"; data: GeoJSON.Feature<GeoJSON.Polygon> }) => void;
-  getLayer: (id: string) => unknown;
-  addLayer: (layer: Record<string, unknown>) => void;
-  fitBounds: (bounds: [[number, number], [number, number]], options: { padding: number; maxZoom: number }) => void;
-  setCenter: (center: [number, number]) => void;
-  setZoom: (zoom: number) => void;
-};
-
-type MarkerInstance = { remove: () => void };
+type MapInstance = import("maplibre-gl").Map;
+type MarkerInstance = import("maplibre-gl").Marker;
+type CircleFeature = { type: "Feature"; properties: Record<string, never>; geometry: { type: "Polygon"; coordinates: [number, number][][] } };
 
 function validBusinesses(businesses: Business[]) {
   return businesses
@@ -39,7 +28,7 @@ function mapCenter(businesses: Business[]): [number, number] {
   ];
 }
 
-function circleFeature(center: [number, number], radiusKm: number): GeoJSON.Feature<GeoJSON.Polygon> {
+function circleFeature(center: [number, number], radiusKm: number): CircleFeature {
   const points = 64;
   const earthRadiusKm = 6371.0088;
   const angularDistance = radiusKm / earthRadiusKm;
@@ -88,9 +77,14 @@ export default function ResultsMap({ businesses, onSelect }: { businesses: Busin
       return;
     }
 
-    void import("@tomtom-international/web-sdk-maps").then(({ default: tt }) => {
+    const key = TOMTOM_MAP_KEY;
+    void import("maplibre-gl").then(({ Map }) => {
       if (!alive || !containerRef.current) return;
-      map = tt.map({ key: TOMTOM_MAP_KEY, container: containerRef.current, center: DEFAULT_CENTER, zoom: 4, attributionControl: true, scrollZoom: false }) as unknown as MapInstance;
+      map = new Map({ container: containerRef.current, style: tomtomRasterStyle(key), center: DEFAULT_CENTER, zoom: 4, scrollZoom: false });
+      map.on("error", (event) => {
+        // Bloco recusado (chave inválida, domínio não autorizado ou cota): avisa sem derrubar a tela.
+        if (alive && /40[13]/.test(String(event.error?.message ?? ""))) setError("O mapa TomTom recusou a chave pública. Confira a chave e os domínios autorizados.");
+      });
       map.on("load", () => {
         if (!alive || !map) return;
         mapRef.current = map;
@@ -114,21 +108,21 @@ export default function ResultsMap({ businesses, onSelect }: { businesses: Busin
     const shown = validBusinesses(businesses);
     const center = mapCenter(shown);
 
-    void import("@tomtom-international/web-sdk-maps").then(({ default: tt }) => {
+    void import("maplibre-gl").then(({ Marker, Popup }) => {
       const map = mapRef.current;
       if (!alive || !map) return;
       for (const marker of markersRef.current) marker.remove();
       markersRef.current = [];
 
       for (const business of shown) {
-        const marker = new tt.Marker({ color: "#d4521f" }).setLngLat([business.longitude, business.latitude]).setPopup(new tt.Popup({ offset: 28 }).setDOMContent(popupContent(business))).addTo(map as never) as unknown as MarkerInstance & { getElement: () => HTMLElement };
+        const marker = new Marker({ color: "#d4521f" }).setLngLat([business.longitude, business.latitude]).setPopup(new Popup({ offset: 28 }).setDOMContent(popupContent(business))).addTo(map);
         marker.getElement().addEventListener("click", () => onSelectRef.current(business));
         markersRef.current.push(marker);
       }
 
       const circle = circleFeature(center, radiusKm);
       const source = map.getSource("search-radius");
-      if (source) source.setData(circle);
+      if (source && "setData" in source) (source as import("maplibre-gl").GeoJSONSource).setData(circle);
       else if (map.isStyleLoaded()) {
         map.addSource("search-radius", { type: "geojson", data: circle });
         map.addLayer({ id: "search-radius-fill", type: "fill", source: "search-radius", paint: { "fill-color": "#d4521f", "fill-opacity": 0.12 } });

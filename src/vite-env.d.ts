@@ -7,4 +7,6 @@ interface ImportMetaEnv {
   readonly VITE_TOMTOM_MAP_KEY?: string;
   /** "true" somente depois de configurar o provedor Google no Supabase Auth. */
   readonly VITE_AUTH_GOOGLE_ENABLED?: string;
+  /** "true" liga a busca de demonstração (empresas fictícias), apenas em `vite dev`. */
+  readonly VITE_SEARCH_DEMO?: string;
 }

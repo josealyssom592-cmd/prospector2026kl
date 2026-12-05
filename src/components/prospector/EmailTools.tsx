@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Copy, Download, Mail, X } from "lucide-react";
+import { Copy, Mail, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useProspector } from "@/features/prospector/store";
@@ -40,11 +40,6 @@ export function EmailField({ business }: { business: Business }) {
   );
 }
 
-function csvCell(v: string | null | undefined) {
-  const s = (v ?? "").replace(/"/g, '""');
-  return `"${s}"`;
-}
-
 /** Separa os leads com e-mail (sem repetidos) e conta os ignorados. */
 export function collectEmails(items: Business[], emailOf: (b: Business) => string) {
   const seen = new Set<string>();
@@ -79,31 +74,15 @@ export async function copyEmails(items: Business[], emailOf: (b: Business) => st
   }
 }
 
-export function exportEmailsCsv(items: Business[], emailOf: (b: Business) => string) {
-  const { withEmail, ignored } = collectEmails(items, emailOf);
-  if (!withEmail.length) return void toast.error(`Nenhum lead selecionado tem e-mail.${ignoredNote(ignored)}`);
-  const header = "nome,e-mail,categoria,cidade,estado,telefone";
-  const rows = withEmail.map(({ business: b, email }) => [b.name, email, b.category, b.city, b.state, b.phone].map(csvCell).join(","));
-  const url = URL.createObjectURL(new Blob(["\uFEFF" + [header, ...rows].join("\n")], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = "emails-prospector.csv";
-  a.click();
-  URL.revokeObjectURL(url);
-  toast.success(`${withEmail.length} leads exportados.${ignoredNote(ignored)}`);
-}
-
 export function EmailSelectionBar({ items, onClear }: { items: Business[]; onClear: () => void }) {
   const { emailOf } = useProspector();
   if (items.length === 0) return null;
   const copy = () => copyEmails(items, emailOf);
-  const exportCsv = () => exportEmailsCsv(items, emailOf);
   return (
     <div className="glass-card sticky bottom-24 z-30 flex flex-wrap items-center gap-2 rounded-full px-4 py-2.5 animate-rise md:bottom-4">
       <span className="text-sm font-semibold">{items.length} selecionado{items.length === 1 ? "" : "s"}</span>
       <div className="ml-auto flex flex-wrap gap-2">
         <Button size="sm" onClick={() => void copy()}><Copy className="size-4" />Copiar e-mails</Button>
-        <Button size="sm" variant="outline" onClick={exportCsv}><Download className="size-4" />Exportar CSV</Button>
         <Button size="sm" variant="ghost" onClick={onClear} aria-label="Limpar seleção"><X className="size-4" /></Button>
       </div>
     </div>

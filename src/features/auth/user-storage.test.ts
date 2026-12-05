@@ -116,3 +116,21 @@ describe("backup respeita a conta ativa", () => {
     expect(s.getItem(recoveryStorageKey())).not.toBeNull();
   });
 });
+
+import { clearAccountCaches as clearCaches } from "./user-storage";
+describe("limpeza ao sair", () => {
+  it("apaga o cache da nuvem só quando sincronizado e nunca os dados locais originais", () => {
+    const data = new Map<string, string>([
+      ["prospector:v1:user:u1:cloud", "x"],
+      ["prospector:v1:user:u1", "local"],
+      ["prospector:v1:user:u2:cloud", "outra"],
+      ["prospector:translations:v1", "{}"],
+    ]);
+    const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) };
+    expect(clearCaches(storage, "u1", false)).toEqual(["prospector:translations:v1"]);
+    expect(data.has("prospector:v1:user:u1:cloud")).toBe(true);
+    expect(clearCaches(storage, "u1", true)).toEqual(["prospector:v1:user:u1:cloud"]);
+    expect(data.has("prospector:v1:user:u1")).toBe(true);
+    expect(data.has("prospector:v1:user:u2:cloud")).toBe(true);
+  });
+});

@@ -157,7 +157,7 @@ export function OpportunityDialog({
               </h4>
               <ul className="space-y-1 text-xs text-muted-foreground">
                 <li>{fullAddress(business)}</li>
-                <li>{formatPhone(business.phone)}</li>
+                <li>{formatPhone(business.phone, business.country)}</li>
                 <li>{ratingLabel(business)}</li>
                 <li>{business.category}</li>
               </ul>

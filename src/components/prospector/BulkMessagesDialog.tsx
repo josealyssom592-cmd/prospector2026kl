@@ -149,7 +149,7 @@ export function BulkMessagesDialog({
                 {index + 1} de {queue.length} — {current.name}
               </p>
               <span className="text-xs text-muted-foreground">
-                {done} concluídas · {formatPhone(current.phone)}
+                {done} concluídas · {formatPhone(current.phone, current.country)}
               </span>
             </div>
             <Progress value={queue.length ? (done / queue.length) * 100 : 0} />

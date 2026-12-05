@@ -30,6 +30,7 @@ import {
   type GeneratedCallScript,
 } from "@/features/prospector/callScript";
 import type { Business } from "@/types";
+import { messageSender } from "@/features/prospector/generators";
 
 interface ErrorBoundaryProps {
   children: React.ReactNode;
@@ -105,7 +106,7 @@ export function CallScriptDialog({
   business: Business | null;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { isSaved, saveLead, registerContact, logHistory, profile } = useProspector();
+  const { isSaved, saveLead, logHistory, profile } = useProspector();
   const [currentStageId, setCurrentStageId] = useState<CallStageId>(1);
   const [historyStack, setHistoryStack] = useState<CallStageId[]>([]);
   const [showAlternatives, setShowAlternatives] = useState<boolean>(true);
@@ -117,7 +118,7 @@ export function CallScriptDialog({
     if (!business) return null;
     try {
       setGenerationError(false);
-      return generateCallScript(business, profile);
+      return generateCallScript(business, messageSender(profile));
     } catch (e) {
       console.error("Erro ao gerar roteiro de ligação:", e);
       setGenerationError(true);
@@ -139,7 +140,7 @@ export function CallScriptDialog({
       alternatives: [],
     };
 
-  const digits = normalizePhone(business.phone);
+  const digits = normalizePhone(business.phone, business.country);
 
   const goToStage = (target: CallStageId) => {
     if (target < 1 || target > 7) return;
@@ -172,9 +173,9 @@ export function CallScriptDialog({
 
   const handleDial = () => {
     if (!isSaved(business.id)) saveLead(business);
-    registerContact(business.id, "ligacao", "Ligação guiada pelo roteiro comercial");
+    logHistory(business.id, "Ligação iniciada pelo roteiro (contato não confirmado)");
     if (digits) {
-      window.location.href = `tel:+55${digits}`;
+      window.location.href = `tel:+${business.country && business.country !== "BR" ? "" : "55"}${digits}`;
     }
   };
 

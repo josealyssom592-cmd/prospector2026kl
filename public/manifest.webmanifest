@@ -1,7 +1,7 @@
 {
-  "name": "PROSPECTOR | Apex SLS",
-  "short_name": "PROSPECTOR",
-  "description": "Plataforma de prospecção B2B da Apex SLS para encontrar, qualificar e organizar empresas.",
+  "name": "Prospector",
+  "short_name": "Prospector",
+  "description": "Encontre, qualifique e organize empresas para prospectar.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

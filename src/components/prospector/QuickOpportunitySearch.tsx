@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Loader2, Search } from "lucide-react";
-import { COUNTRY_CONFIG } from "@/data/countries";
+import { countryConfig } from "@/data/countries";
 import { CategoryPicker } from "./CategoryPicker";
 import { GeoCombobox } from "./GeoCombobox";
 import { Button } from "@/components/ui/button";
@@ -59,7 +59,7 @@ export function QuickOpportunitySearch({ filters, onFiltersChange }: { filters: 
     }}><SelectTrigger className="h-11"><SelectValue /></SelectTrigger><SelectContent>{countries.map((c) => <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>)}</SelectContent></Select></div>
     <div className="space-y-2"><Label>Categorias</Label><CategoryPicker country={country} selected={categories} onChange={setCategories} multiple disabled={busy} /></div>
     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-      <div className="min-w-0 space-y-2"><Label htmlFor="quick-state">{COUNTRY_CONFIG[country].divisions[0]}</Label>
+      <div className="min-w-0 space-y-2"><Label htmlFor="quick-state">{countryConfig(country).divisions[0]}</Label>
         <GeoCombobox id="quick-state" value={state} placeholder="Escolha" searchPlaceholder="Pesquisar estado ou região..." allowCustom={country !== "BR" && country !== "US"} clearable={country !== "BR" && country !== "US"}
           options={regionsOf(country).map((region) => ({ value: region, label: country === "BR" ? `${BRAZILIAN_STATES[region as keyof typeof BRAZILIAN_STATES]?.name ?? region} (${region})` : region }))}
           onSelect={(option) => { setState(option?.value ?? ""); setCity(""); setNeighborhood(""); }} />

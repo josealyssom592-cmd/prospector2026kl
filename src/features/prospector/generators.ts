@@ -2,7 +2,16 @@ import type { Business, Lead } from "@/types";
 import { exportLeadsCsv } from "./csv";
 import { NAO_DISPONIVEL_FONTE, formatPhone, fullAddress, orNotInformed, whatsappLabel } from "./format";
 
-type SenderProfile = { personalName: string; companyName: string };
+type SenderProfile = { personalName: string; companyName: string; includeCompany?: boolean };
+
+/**
+ * Remetente usado nas mensagens: o nome da empresa do próprio usuário é opcional e só entra
+ * quando ele marcou "incluir nas mensagens". Vazio = a linha some, sem nome padrão.
+ */
+export function messageSender(profile?: SenderProfile): SenderProfile | undefined {
+  if (!profile) return undefined;
+  return { personalName: profile.personalName ?? "", companyName: profile.includeCompany ? (profile.companyName ?? "") : "" };
+}
 
 function senderIntroduction(profile?: SenderProfile) {
   const name = profile?.personalName.trim();
@@ -35,7 +44,7 @@ export function buildSitePrompt(business: Business, profile?: SenderProfile) {
   ].filter(Boolean);
 
   return `# PROJETO DE SITE — DADOS REAIS DA EMPRESA
-Você é um designer e desenvolvedor web sênior. Crie um site institucional profissional, personalizado para esta empresa local. Use exclusivamente os fatos abaixo; o projeto é conduzido pela Apex SLS, mas a Apex SLS não deve aparecer como proprietária ou marca do cliente.
+Você é um designer e desenvolvedor web sênior. Crie um site institucional profissional, personalizado para esta empresa local. Use exclusivamente os fatos abaixo; ${profile?.companyName.trim() ? `o projeto é conduzido pela ${profile.companyName.trim()}, mas essa empresa não deve aparecer como proprietária ou marca do cliente.` : "quem conduz o projeto não deve aparecer como proprietário ou marca do cliente."}
 
 ## Identificação e posicionamento
 - Empresa: ${business.name}
@@ -84,9 +93,10 @@ Nunca invente serviços, produtos, preços, promoções, certificações, equipe
 }
 
 function senderParts(profile?: SenderProfile) {
-  const name = profile?.personalName.trim() || "Alysson";
-  const company = profile?.companyName.trim() || "Apex SLS";
-  return { name, company, signature: `${name} — ${company}` };
+  // Nunca usar nome/empresa de outra conta: sem perfil, a mensagem fica sem assinatura.
+  const hasSender = !!(profile?.personalName.trim() || profile?.companyName.trim());
+  const signature = senderSignature(profile);
+  return { intro: senderIntroduction(profile), hasSender, end: signature ? `\n\n${signature}` : "" };
 }
 
 function shortName(business: Business) {
@@ -136,7 +146,7 @@ export function buildMessages(business: Business, profile?: SenderProfile) {
  * oferece prepará-la sem custo e sem compromisso.
  */
 export function buildSecondMessages(business: Business, profile?: SenderProfile) {
-  const { name, company, signature } = senderParts(profile);
+  const { intro, hasSender, end } = senderParts(profile);
   const nome = shortName(business);
   const semSite = !business.website;
   const categoria = business.category && business.category !== "Não informado" ? business.category.toLowerCase() : null;
@@ -146,44 +156,36 @@ export function buildSecondMessages(business: Business, profile?: SenderProfile)
   const reviewsTxt = business.reviews ? `${business.reviews} avaliações` : null;
   const notaTxt = temNota ? `nota ${business.rating!.toFixed(1)}${reviewsTxt ? ` com ${reviewsTxt}` : ""}` : null;
 
-  const curta = `Perfeito! Me chamo ${name}, sou da ${company}. Estava analisando a presença online de vocês e tive uma ideia de como poderia ficar um site profissional para a ${nome}. Posso preparar uma prévia específica para vocês, sem compromisso e sem cobrar nada por isso. Posso te enviar?
-
-${signature}`;
+  const curta = `Perfeito! ${intro}. Estava analisando a presença online de vocês e tive uma ideia de como poderia ficar um site profissional para a ${nome}. Posso preparar uma prévia específica para vocês, sem compromisso e sem cobrar nada por isso. Posso te enviar?${end}`;
 
   const presencaGoogle = boaNota
     ? `vi que vocês têm uma reputação muito boa no Google (${notaTxt})`
     : temNota
       ? "vi que vocês já têm uma presença no Google"
       : "encontrei vocês no Google";
-  const natural = `Legal! Me chamo ${name}, da ${company}. Estava conhecendo melhor a ${nome}${local ? ` aqui em ${local}` : ""} e ${presencaGoogle}. ${
+  const natural = `Legal! ${intro}. Estava conhecendo melhor a ${nome}${local ? ` aqui em ${local}` : ""} e ${presencaGoogle}. ${
     semSite
       ? "Como não encontrei um site informado, acabei tendo uma ideia de como poderia ficar a presença online de vocês."
       : "Dei uma olhada no site atual e tive algumas ideias de como deixar a presença online ainda mais forte."
-  } Posso preparar uma prévia sem compromisso pra você ver como ficaria. Te mando?
-
-${signature}`;
+  } Posso preparar uma prévia sem compromisso pra você ver como ficaria. Te mando?${end}`;
 
   const pontos: string[] = [];
   if (semSite) pontos.push("não encontrei um site informado no perfil do Google");
   else pontos.push("o site atual pode ser modernizado e pensado para o celular");
   if (notaTxt) pontos.push(`vocês já têm ${notaTxt}, o que passa confiança para quem pesquisa`);
-  const comercial = `Perfeito, obrigado pelo retorno! Me chamo ${name}, sou da ${company} e trabalho com sites para ${
+  const comercial = `Perfeito, obrigado pelo retorno! ${hasSender ? `${intro} e trabalho` : "Trabalho"} com sites para ${
     categoria ? `empresas de ${categoria}` : "negócios locais"
   }${business.city ? ` em ${business.city}` : ""}.
 
 Analisei a ${nome} e vi que ${pontos.join(", e ")}. A ideia é um site rápido, que aparece bem nas buscas da região e leva o cliente direto para o WhatsApp de vocês.
 
-Posso montar uma prévia gratuita e sem compromisso para você avaliar. Faz sentido eu te enviar?
+Posso montar uma prévia gratuita e sem compromisso para você avaliar. Faz sentido eu te enviar?${end}`;
 
-${signature}`;
-
-  const curiosidade = `Perfeito! Me chamo ${name}, sou da ${company}. Estive analisando a presença online da ${nome} e tive uma ideia específica para o negócio de vocês${
+  const curiosidade = `Perfeito! ${intro}. Estive analisando a presença online da ${nome} e tive uma ideia específica para o negócio de vocês${
     semSite ? " — principalmente porque não encontrei um site informado" : ""
-  }. Posso preparar uma prévia de como ficaria um site profissional para a ${nome}. Não tem custo nenhum e não existe compromisso — a ideia é você só ver como poderia ficar e decidir se faz sentido. Posso te enviar?
+  }. Posso preparar uma prévia de como ficaria um site profissional para a ${nome}. Não tem custo nenhum e não existe compromisso — a ideia é você só ver como poderia ficar e decidir se faz sentido. Posso te enviar?${end}`;
 
-${signature}`;
-
-  const direto = `Perfeito! ${senderIntroduction(profile)}. A proposta é criar um site profissional para a ${nome}, apresentando ${sitePossibilities(business)} de um jeito claro para quem procura por ${categoria ?? "este tipo de negócio"} na região.\n\nAssim, o site pode ajudar novos clientes a encontrar as informações principais e iniciar o contato com vocês. Posso te mostrar uma prévia sem compromisso?${signature ? `\n\n${signature}` : ""}`;
+  const direto = `Perfeito! ${senderIntroduction(profile)}. A proposta é criar um site profissional para a ${nome}, apresentando ${sitePossibilities(business)} de um jeito claro para quem procura por ${categoria ?? "este tipo de negócio"} na região.\n\nAssim, o site pode ajudar novos clientes a encontrar as informações principais e iniciar o contato com vocês. Posso te mostrar uma prévia sem compromisso?${end}`;
 
   return { curta, natural, comercial, curiosidade, direto };
 }

@@ -10,7 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { buildSitePrompt } from "@/features/prospector/generators";
+import { buildSitePrompt, messageSender } from "@/features/prospector/generators";
 import { placeDetailsRepository } from "@/features/prospector/repository";
 import { formatPhone, orNotInformed } from "@/features/prospector/format";
 import { useProspector } from "@/features/prospector/store";
@@ -65,7 +65,7 @@ export function CreateSiteDialog({
 
   if (!business) return null;
   const promptBusiness = enrichedBusiness?.id === business.id ? enrichedBusiness : business;
-  const prompt = buildSitePrompt(promptBusiness, profile);
+  const prompt = buildSitePrompt(promptBusiness, messageSender(profile));
   const reputation = promptBusiness.rating !== null
     ? `${promptBusiness.rating.toFixed(1)}${promptBusiness.reviews !== null ? ` · ${promptBusiness.reviews} avaliações` : ""}`
     : "Não informado";
@@ -76,7 +76,7 @@ export function CreateSiteDialog({
     ["Cidade", orNotInformed(promptBusiness.city)],
     ["Estado", orNotInformed(promptBusiness.state)],
     ["Avaliações", reputation],
-    ["Telefone", formatPhone(promptBusiness.phone)],
+    ["Telefone", formatPhone(promptBusiness.phone, promptBusiness.country)],
     ["Website", promptBusiness.website ?? "Sem site informado na fonte"],
     ["Instagram", promptBusiness.instagram ?? "Não informado"],
     ["Horário", promptBusiness.openingHours ?? "Não informado"],

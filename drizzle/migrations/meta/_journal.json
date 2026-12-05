@@ -57,6 +57,48 @@
       "when": 1794690449493,
       "tag": "0007_scoped_operation_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796346000000,
+      "tag": "0008_cloud_persistence",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796432400000,
+      "tag": "0009_search_quota_and_provider_guard",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796432460000,
+      "tag": "0010_search_replay_guard",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796432520000,
+      "tag": "0011_followup_optional_time_and_app_state",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796432580000,
+      "tag": "0012_preferences_countries_and_account_cascade",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796434800000,
+      "tag": "0013_provider_slot_scheduler",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
-  Bell,
+  Bell, History,
   ChevronLeft,
   Computer,
   Smartphone,
@@ -24,9 +24,11 @@ import {
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { InstallAppMenuItem, InstallAppStrip } from "@/components/prospector/InstallApp";
+import { InstallAppStrip } from "@/components/prospector/InstallApp";
 import { LeadWorkspace } from "@/components/prospector/LeadPanel";
-import { ProspectorProvider, useProspector } from "@/features/prospector/store";
+import { ProspectorProvider, todayISO, useProspector } from "@/features/prospector/store";
+import { dueFollowUpCount } from "@/features/prospector/follow-up-queue";
+import { CloudNotices, CloudSyncBadge } from "@/components/cloud/CloudPanels";
 import { cn } from "@/lib/utils";
 import { applyAccent, readAccent } from "@/features/prospector/accent";
 import { applyHud, readHud } from "@/features/prospector/hud";
@@ -43,6 +45,7 @@ const managementNav = [
   { to: "/trabalhar-leads", label: "Trabalhar leads", icon: MessageCircle },
   { to: "/pipeline", label: "Pipeline", icon: Kanban },
   { to: "/follow-ups", label: "Follow-ups", icon: Bell },
+  { to: "/historico", label: "Histórico de pesquisas", icon: History },
 ] as const;
 
 const pageTitles: Record<string, string> = {
@@ -54,6 +57,7 @@ const pageTitles: Record<string, string> = {
   "/trabalhar-leads": "Trabalhar leads",
   "/pipeline": "Pipeline",
   "/follow-ups": "Follow-ups",
+  "/historico": "Histórico de pesquisas",
   "/configuracoes": "Configurações",
 };
 
@@ -130,7 +134,7 @@ function ModeChoice({ onSelect }: { onSelect: (mode: DisplayMode) => void }) {
 }
 
 type NavItem = {
-  to: "/" | "/prospeccao" | "/rapido" | "/oportunidades" | "/leads" | "/trabalhar-leads" | "/pipeline" | "/follow-ups" | "/configuracoes";
+  to: "/" | "/prospeccao" | "/rapido" | "/oportunidades" | "/leads" | "/trabalhar-leads" | "/pipeline" | "/follow-ups" | "/historico" | "/configuracoes";
   label: string;
   icon: typeof LayoutDashboard;
 };
@@ -172,9 +176,9 @@ function Navigation({ pathname, collapsed = false, onNavigate }: { pathname: str
 
 function Brand({ compact = false }: { compact?: boolean }) {
   return (
-    <Link to="/" className={cn("flex items-center gap-3", compact && "justify-center")} aria-label="Apex SLS Prospector: ir para o painel">
+    <Link to="/" className={cn("flex items-center gap-3", compact && "justify-center")} aria-label="Prospector: ir para o painel">
       <span className="grid size-10 shrink-0 place-items-center rounded-2xl bg-sidebar-primary text-sidebar-primary-foreground shadow-lg"><Target className="size-[18px]" /></span>
-      {!compact ? <span className="leading-tight"><span className="block text-[15px] font-bold tracking-[-0.02em] text-sidebar-foreground">PROSPECTOR</span><span className="mt-0.5 block text-[9px] font-bold uppercase tracking-[0.18em] text-sidebar-foreground/70">Apex SLS</span></span> : null}
+      {!compact ? <span className="leading-tight"><span className="block text-[15px] font-bold tracking-[-0.02em] text-sidebar-foreground">Prospector</span></span> : null}
     </Link>
   );
 }
@@ -199,7 +203,7 @@ function PageSearch() {
       <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" strokeWidth={1.6} />
       <input ref={inputRef} value={q} onChange={(e) => setQ(e.target.value)} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
         onKeyDown={(e) => { if (e.key === "Enter" && matches[0]) go(matches[0].to); if (e.key === "Escape") inputRef.current?.blur(); }}
-        placeholder="Ir para uma tela…" aria-label="Buscar telas"
+        placeholder="Ir para…" aria-label="Buscar telas"
         className="h-11 w-full rounded-full border border-border bg-card/60 pl-11 pr-16 text-sm text-foreground backdrop-blur-xl transition-colors placeholder:text-muted-foreground focus:border-primary/50 focus:outline-none" />
       <kbd className="pointer-events-none absolute right-3 top-1/2 hidden -translate-y-1/2 rounded-md border border-border bg-muted px-1.5 py-0.5 text-[10px] font-semibold text-muted-foreground sm:block">Ctrl K</kbd>
       {open && matches.length > 0 ? (
@@ -213,11 +217,12 @@ function PageSearch() {
 
 function ShellInner({ children }: { children: ReactNode }) {
   const { mode } = useDisplayMode();
-  const { leads, profile } = useProspector();
+  const { followUps, profile } = useProspector();
   const { user, signOut } = useAuth();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const [menuOpen, setMenuOpen] = useState(false);
-  const alerts = leads.filter((lead) => lead.status === "interessado").length;
+  // Lembrete no app: follow-ups de hoje e atrasados ainda abertos.
+  const alerts = dueFollowUpCount(followUps, todayISO());
   const pageTitle = pageTitles[pathname] ?? "Prospector";
   const initials = (profile.personalName || "Você").trim().split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 
@@ -241,7 +246,6 @@ function ShellInner({ children }: { children: ReactNode }) {
       <div className="flex-1 overflow-y-auto px-3 py-4"><Navigation pathname={pathname} onNavigate={() => setMenuOpen(false)} /></div>
       <div className="space-y-3 border-t border-sidebar-border p-3">
         <NavLink item={{ to: "/configuracoes", label: "Configurações", icon: Settings }} active={pathname === "/configuracoes"} onNavigate={() => setMenuOpen(false)} />
-        <InstallAppMenuItem className="[&_button]:border-white/20 [&_button]:bg-white/10 [&_button]:text-sidebar-foreground" />
       </div>
     </div>
   );
@@ -260,18 +264,16 @@ function ShellInner({ children }: { children: ReactNode }) {
         <header className="sticky top-0 z-30 flex h-[72px] items-center gap-3 border-b border-border/60 bg-background/95 px-3 backdrop-blur-xl sm:px-6 lg:px-8">
           <div className="hidden min-w-0 lg:block lg:w-44">
             <p className="truncate text-base font-bold tracking-[-0.01em] text-foreground">{pageTitle}</p>
-            <p className="mt-0.5 text-[11px] font-medium text-muted-foreground">PROSPECTOR · Apex SLS</p>
+            <p className="mt-0.5 text-[11px] font-medium text-muted-foreground">Prospector</p>
           </div>
           <PageSearch />
           <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <span className="hidden items-center gap-1.5 rounded-full border border-primary/40 bg-primary/10 px-3 py-1 text-[10px] font-bold tracking-[0.14em] text-primary sm:inline-flex">
-              <span className="relative flex size-2"><span className="relative size-2 rounded-full bg-primary" /></span>AO VIVO
-            </span>
-            <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="relative size-10" aria-label="Ver follow-ups" asChild><Link to="/follow-ups"><Bell className="size-[18px]" strokeWidth={1.6} />{alerts > 0 ? <span className="absolute right-2.5 top-2.5 size-2 rounded-full bg-primary ring-2 ring-background" /> : null}</Link></Button></TooltipTrigger><TooltipContent>{alerts} leads interessados</TooltipContent></Tooltip>
+            <CloudSyncBadge />
+            <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" className="relative size-10" aria-label="Ver follow-ups" asChild><Link to="/follow-ups"><Bell className="size-[18px]" strokeWidth={1.6} />{alerts > 0 ? <span className="absolute right-2.5 top-2.5 size-2 rounded-full bg-primary ring-2 ring-background" /> : null}</Link></Button></TooltipTrigger><TooltipContent>{alerts === 0 ? "Nenhum follow-up para hoje" : `${alerts} follow-up(s) para hoje ou atrasado(s)`}</TooltipContent></Tooltip>
             <DropdownMenu>
               <DropdownMenuTrigger asChild><button type="button" aria-label="Menu do usuário" className="grid size-10 place-items-center rounded-full bg-gradient-brand text-xs font-bold text-primary-foreground shadow-glow transition-transform hover:scale-105">{initials}</button></DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56 rounded-2xl">
-                <DropdownMenuLabel><span className="block truncate">{profile.personalName || "Seu perfil"}</span><span className="block truncate text-xs font-normal text-muted-foreground">{user?.email ?? profile.companyName ?? "Apex SLS"}</span></DropdownMenuLabel>
+                <DropdownMenuLabel><span className="block truncate">{profile.personalName || "Seu perfil"}</span><span className="block truncate text-xs font-normal text-muted-foreground">{user?.email || profile.companyName || ""}</span></DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem asChild><Link to="/configuracoes"><Settings className="size-4" />Configurações</Link></DropdownMenuItem>
                 <DropdownMenuItem asChild><Link to="/leads"><Users className="size-4" />Leads salvos</Link></DropdownMenuItem>
@@ -284,7 +286,7 @@ function ShellInner({ children }: { children: ReactNode }) {
             </DropdownMenu>
           </div>
         </header>
-        <main className="min-w-0 px-3 py-5 sm:px-6 sm:py-6 lg:px-8"><div className="mx-auto max-w-7xl space-y-5 sm:space-y-6">{children}</div></main>
+        <main className="min-w-0 px-3 py-5 sm:px-6 sm:py-6 lg:px-8"><div className="mx-auto max-w-7xl space-y-5 sm:space-y-6"><CloudNotices />{children}</div></main>
       </div>
 
       <nav aria-label="Navegação inferior" className={cn("fixed inset-x-2 bottom-2 z-40 flex items-center justify-around rounded-full bg-gradient-brand px-2 py-2 shadow-glow", mode === "desktop" ? "md:hidden" : "")} style={{ marginBottom: "env(safe-area-inset-bottom)" }}>

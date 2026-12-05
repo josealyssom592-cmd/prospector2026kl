@@ -1,5 +1,5 @@
 import type { Business } from "@/types";
-import type { fingerprints } from "./contacted";
+import { phoneKey, type fingerprints } from "./contacted";
 type Identity = Parameters<typeof fingerprints>[0];
 
 /** Remove acentos e pontuação, preservando letras e números (o número da rua distingue filiais). */
@@ -17,7 +17,11 @@ export function establishmentKeys(b: Identity) {
   if(name&&address) keys.push(`na:${name}|${address}`);
   return keys;
 }
-export function isEstablishmentContacted(b: Identity, marks:Set<string>) { return establishmentKeys(b).some(key=>marks.has(key)); }
+/** Já abordada por esta conta: ID, nome + endereço ou telefone completo com DDI (nunca só o domínio). */
+export function isEstablishmentContacted(b: Identity, marks:Set<string>) {
+  const tel=phoneKey(b.phone,b.country);
+  return establishmentKeys(b).some(key=>marks.has(key)) || (!!tel && marks.has(tel));
+}
 export function sameEstablishment(a: Business,b: Business) { return establishmentKeys(a).some(key=>establishmentKeys(b).includes(key)); }
 
 /** Conjunto com todas as identidades de uma lista (para checagens em lote). */

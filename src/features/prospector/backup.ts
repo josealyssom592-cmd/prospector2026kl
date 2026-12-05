@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { logicalKey, scopedKey } from "@/features/auth/user-storage";
+import { getDataMode, isCloudBackedKey, logicalKey, scopedKey } from "@/features/auth/user-storage";
 
 const record = z.object({ id: z.string().min(1) }).passthrough();
 const business = record.extend({ name: z.string().min(1), category: z.string(), latitude: z.number().finite(), longitude: z.number().finite(), score: z.number().finite(), scoreFactors: z.array(z.object({ label: z.string(), points: z.number() })), photoRefs: z.array(z.string()), photoAttributions: z.array(z.string()) }).passthrough();
@@ -17,7 +17,7 @@ export function validateBackupEntry(key: string, value: string) {
   if (key === "prospector:v1") crmSchema.parse(JSON.parse(value));
   else if (key === "prospector:contacted:v1") z.array(z.string()).parse(JSON.parse(value));
   else if (key === "prospector:templates:v1") z.object({ overrides: z.record(z.string(), z.object({ title: z.string().optional(), first: z.string().optional(), second: z.string().optional() })), custom: z.array(z.object({ id: z.string(), title: z.string(), first: z.string(), second: z.string() })) }).parse(JSON.parse(value));
-  else if (key.startsWith("prospector:country-preferences:v1")) z.object({ country: z.enum(["BR","US","PT","ES","FR","IT","GB","CA","JP"]), countries: z.record(z.enum(["BR","US","PT","ES","FR","IT","GB","CA","JP"]), z.object({ style: z.string().min(1).max(200), language: z.enum(["auto","pt","pt-PT","es","fr","it","en"]) })) }).parse(JSON.parse(value));
+  else if (key.startsWith("prospector:country-preferences:v1")) z.object({ country: z.enum(["BR","US","PT","ES","FR","IT","GB","CA","JP"]), countries: z.partialRecord(z.enum(["BR","US","PT","ES","FR","IT","GB","CA","JP"]), z.object({ style: z.string().min(1).max(200), language: z.enum(["auto","pt","pt-PT","es","fr","it","en"]) })) }).parse(JSON.parse(value));
 }
 export function createCompleteBackup(storage: Storage): CompleteBackup {
   const entries: Record<string,string> = {};
@@ -45,6 +45,8 @@ export function parseBackup(raw: string): CompleteBackup {
 }
 export function restoreCompleteBackup(storage: Storage, backup: CompleteBackup) {
   for (const [key,value] of Object.entries(backup.entries)) validateBackupEntry(key,value);
+  // No modo nuvem os dados da conta vêm do banco: gravá-los aqui não teria efeito.
+  if (getDataMode() === "cloud" && Object.keys(backup.entries).some(isCloudBackedKey)) throw new Error("Com a conta sincronizada, o backup é restaurado na conta, com prévia e confirmação.");
   const before = createCompleteBackup(storage);
   storage.setItem(recoveryStorageKey(), JSON.stringify(before)); // Fail before changes if recovery cannot be persisted.
   const changed: string[] = [];

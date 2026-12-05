@@ -1,15 +1,15 @@
-import { resolveLang, translate, useMessageLang } from "./language";
+import { resolveLang, useMessageLang } from "./language";
 import { useSyncExternalStore } from "react";
 import type { Business } from "@/types";
-import { buildMessages, buildSecondMessages } from "./generators";
+import { buildMessages, buildSecondMessages, messageSender } from "./generators";
 import { useRouterState } from "@tanstack/react-router";
-import { localizedPair, useLocalizedPairs } from "./localized-pairs";
+import { buildLocalizedMessages, localLocaleFor } from "./local-templates";
 import { useProspectingPreferences } from "./preferences";
 import { countryPreference } from "./preference-model";
 import { isProspectCountry } from "@/data/countries";
-import { scopedKey } from "@/features/auth/user-storage";
+import { dataKey } from "@/features/auth/user-storage";
 
-type SenderProfile = { personalName: string; companyName: string };
+type SenderProfile = { personalName: string; companyName: string; includeCompany?: boolean };
 
 export const BUILTIN_STYLES = [
   { key: "curta", label: "Curta" },
@@ -46,7 +46,7 @@ const listeners = new Set<() => void>();
 
 function read(): TemplatesState {
   if (typeof window === "undefined") return empty;
-  const key = scopedKey(KEY);
+  const key = dataKey(KEY);
   if (cache && cacheFor === key) return cache;
   cacheFor = key;
   try {
@@ -63,8 +63,33 @@ function read(): TemplatesState {
 
 function write(next: TemplatesState) {
   cache = next;
-  cacheFor = scopedKey(KEY);
-  window.localStorage.setItem(cacheFor, JSON.stringify(next));
+  cacheFor = dataKey(KEY);
+  try {
+    window.localStorage.setItem(cacheFor, JSON.stringify(next));
+  } catch {
+    /* Mantém em memória; a nuvem, quando ativa, guarda a cópia oficial. */
+  }
+  listeners.forEach((l) => l());
+}
+
+/** Modelos da conta ativa (leitura síncrona para a sincronização em nuvem). */
+export const readTemplates = (): TemplatesState => read();
+
+/** Substitui os modelos da conta ativa (dados carregados da nuvem). */
+export function replaceTemplates(next: TemplatesState) {
+  if (typeof window === "undefined") return;
+  write({ overrides: next.overrides ?? {}, custom: Array.isArray(next.custom) ? next.custom : [] });
+}
+
+export function subscribeTemplates(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** Releitura após trocar a origem dos dados (local ↔ nuvem). */
+export function refreshTemplates() {
   listeners.forEach((l) => l());
 }
 
@@ -108,8 +133,8 @@ export function fillTemplate(text: string, b: Business, profile?: SenderProfile)
     nota: b.rating !== null && b.rating !== undefined ? b.rating.toFixed(1) : "",
     avaliacoes: b.reviews ? String(b.reviews) : "",
     site: b.website ? "tem site" : "sem site informado",
-    meu_nome: profile?.personalName.trim() || "Alysson",
-    minha_empresa: profile?.companyName.trim() || "Apex SLS",
+    meu_nome: profile?.personalName.trim() ?? "",
+    minha_empresa: profile?.companyName.trim() ?? "",
   };
   return text.replace(/\{(\w+)\}/g, (m, k: string) => values[k] ?? m);
 }
@@ -117,7 +142,6 @@ export function fillTemplate(text: string, b: Business, profile?: SenderProfile)
 /** Lista de abordagens (padrão + personalizadas) e textos finais por lead, usados em toda a plataforma. */
 export function useApproaches() {
   const legacy = useRouterState({ select: (state) => state.location.pathname === "/rapido" });
-  useLocalizedPairs();
   const state = useTemplatesState();
   const legacyLang = useMessageLang();
   const preferences = useProspectingPreferences();
@@ -127,7 +151,10 @@ export function useApproaches() {
     ...BUILTIN_STYLES.map((s) => ({ key: s.key as string, label: state.overrides[s.key]?.title?.trim() || s.label })),
     ...state.custom.map((c) => ({ key: `custom:${c.id}`, label: c.title || "Modelo sem nome" })),
   ];
-  const resolve = (key: string, b: Business, profile: SenderProfile | undefined, step: 1 | 2) => {
+  const langOf = (b: Business) => (legacy ? resolveLang(lang, b.country) : languageFor(b));
+  /** Texto final: modelo editado/personalizado como escrito; modelo padrão no idioma local revisado (sem IA). */
+  const resolve = (key: string, b: Business, rawProfile: SenderProfile | undefined, step: 1 | 2) => {
+    const profile = messageSender(rawProfile);
     if (key.startsWith("custom:")) {
       const c = state.custom.find((t) => `custom:${t.id}` === key);
       return c ? fillTemplate(step === 1 ? c.first : c.second, b, profile) : "";
@@ -136,13 +163,27 @@ export function useApproaches() {
     const o = state.overrides[k];
     const custom = step === 1 ? o?.first : o?.second;
     if (custom?.trim()) return fillTemplate(custom, b, profile);
+    const locale = localLocaleFor(langOf(b), b.country);
+    if (locale) {
+      const localized = buildLocalizedMessages(locale, b, profile);
+      return (step === 1 ? localized.first : localized.second)[k] ?? "";
+    }
     return (step === 1 ? buildMessages(b, profile) : buildSecondMessages(b, profile))[k] ?? "";
+  };
+  const isUserText = (key: string) => {
+    if (key.startsWith("custom:")) return true;
+    const o = state.overrides[key as BuiltinKey];
+    return !!(o?.first?.trim() || o?.second?.trim());
   };
   return {
     list,
-    first: (key: string, b: Business, profile?: SenderProfile) => legacy ? translate(resolve(key, b, profile, 1), resolveLang(lang, b.country)) : localizedPair(resolve(key, b, profile, 1), resolve(key, b, profile, 2), languageFor(b), b, key).first,
-    second: (key: string, b: Business, profile?: SenderProfile) => legacy ? translate(resolve(key, b, profile, 2), resolveLang(lang, b.country)) : localizedPair(resolve(key, b, profile, 1), resolve(key, b, profile, 2), languageFor(b), b, key).second,
-    status: (key: string, b: Business, profile?: SenderProfile) => legacy ? { pending: false, error: null } : localizedPair(resolve(key, b, profile, 1), resolve(key, b, profile, 2), languageFor(b), b, key),
+    first: (key: string, b: Business, profile?: SenderProfile) => resolve(key, b, profile, 1),
+    second: (key: string, b: Business, profile?: SenderProfile) => resolve(key, b, profile, 2),
+    status: (key: string, b: Business, _profile?: SenderProfile) => ({
+      pending: false,
+      error: null,
+      note: isUserText(key) && localLocaleFor(langOf(b), b.country) ? "Modelo personalizado: enviado exatamente como você escreveu, sem tradução." : null,
+    }),
     lang,
   };
 }

@@ -11,12 +11,12 @@ import { cn } from "@/lib/utils";
 export const Route = createFileRoute("/pipeline")({
   head: () => ({
     meta: [
-      { title: "Pipeline de vendas | Prospector B2B" },
+      { title: "Pipeline de vendas | Prospector" },
       {
         name: "description",
         content: "Kanban do funil: arraste leads entre novo, contatado, interessado, negociação e fechado.",
       },
-      { property: "og:title", content: "Pipeline de vendas | Prospector B2B" },
+      { property: "og:title", content: "Pipeline de vendas | Prospector" },
       { property: "og:description", content: "Kanban do funil de prospecção, do primeiro contato ao fechamento." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

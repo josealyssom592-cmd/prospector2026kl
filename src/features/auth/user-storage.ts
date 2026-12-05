@@ -35,6 +35,33 @@ export function scopedKey(key: string, userId: string | null = currentUserId): s
   return userId && isPrivateStorageKey(key) ? `${key}${USER_SUFFIX}${userId}` : key;
 }
 
+/** Dados de trabalho que ficam no Supabase quando a nuvem está ativa. */
+export const CLOUD_BACKED_KEYS = ["prospector:v1", "prospector:contacted:v1", "prospector:templates:v1"] as const;
+const CLOUD_SUFFIX = ":cloud";
+export type DataMode = "local" | "cloud";
+let dataMode: DataMode = "local";
+
+export function setDataMode(mode: DataMode) {
+  dataMode = mode;
+}
+
+export function getDataMode(): DataMode {
+  return dataMode;
+}
+
+export function isCloudBackedKey(key: string): boolean {
+  return (CLOUD_BACKED_KEYS as readonly string[]).includes(key);
+}
+
+/**
+ * Chave física dos dados de trabalho. No modo nuvem o navegador guarda só um cache
+ * (sufixo `:cloud`); os dados locais originais ficam intactos para a importação opcional.
+ */
+export function dataKey(key: string, userId: string | null = currentUserId): string {
+  const base = scopedKey(key, userId);
+  return dataMode === "cloud" && userId && isCloudBackedKey(key) ? `${base}${CLOUD_SUFFIX}` : base;
+}
+
 /**
  * Converte uma chave física na chave lógica da conta ativa.
  * Devolve `null` para dados de outra conta ou para dados legados não reivindicados
@@ -45,7 +72,7 @@ export function logicalKey(physical: string, userId: string | null = currentUser
   if (marker >= 0) {
     const base = physical.slice(0, marker);
     if (!isPrivateStorageKey(base)) return physical;
-    return userId && physical === `${base}${USER_SUFFIX}${userId}` ? base : null;
+    return userId && physical === dataKey(base, userId) ? base : null;
   }
   if (isPrivateStorageKey(physical) && userId) return null;
   return physical;
@@ -75,4 +102,29 @@ export function claimLegacyData(storage: StorageLike, userId: string): string[] 
     storage.removeItem(key);
   }
   return moved;
+}
+
+/** Caches de sessão sem dados exclusivos (a nuvem é a fonte): podem ser apagados ao sair. */
+const SESSION_CACHE_KEYS = ["prospector:translations:v1"] as const;
+let cloudSettled = false;
+
+/** A sincronização informa quando não há alterações pendentes de envio à nuvem. */
+export function setCloudSettled(settled: boolean) {
+  cloudSettled = settled;
+}
+
+/**
+ * Ao sair: apaga do navegador as cópias em cache da nuvem desta conta (só quando tudo já foi salvo,
+ * para não perder alterações pendentes) e caches de sessão. Devolve as chaves removidas.
+ */
+export function clearAccountCaches(storage: StorageLike, userId: string | null, settled = cloudSettled): string[] {
+  const removed: string[] = [];
+  const drop = (key: string) => {
+    if (storage.getItem(key) === null) return;
+    storage.removeItem(key);
+    removed.push(key);
+  };
+  for (const key of SESSION_CACHE_KEYS) drop(key);
+  if (userId && settled) for (const key of CLOUD_BACKED_KEYS) drop(`${scopedKey(key, userId)}${CLOUD_SUFFIX}`);
+  return removed;
 }

@@ -9,7 +9,7 @@ import {
 } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
-import { claimLegacyData, setStorageUser } from "./user-storage";
+import { claimLegacyData, clearAccountCaches, getStorageUser, setStorageUser } from "./user-storage";
 
 export type AuthStatus = "loading" | "signed-in" | "signed-out";
 
@@ -71,6 +71,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    // Remove as cópias locais da nuvem desta conta (se já sincronizadas) antes de esquecer a conta ativa.
+    try {
+      clearAccountCaches(window.localStorage, getStorageUser());
+    } catch {
+      /* armazenamento indisponível */
+    }
     // "local" encerra a sessão deste navegador mesmo sem rede; o token é descartado.
     await supabase.auth.signOut({ scope: "local" }).catch(() => undefined);
     bindStorage(null);
